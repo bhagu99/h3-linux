@@ -46,6 +46,19 @@ git_fetch_pinned() {
 	[ "$have" = "$want" ] || die "$url: $ref resolved to $have, expected $want"
 }
 
+# A Python 3 that actually runs. On Windows (Git Bash) `python3` is often
+# the Microsoft Store stub, which prints a message instead of running.
+find_python() {
+	local c
+	for c in python3 python py; do
+		if "$c" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
+			PYTHON="$c"
+			return 0
+		fi
+	done
+	die "no working Python 3 found (tried python3, python, py)"
+}
+
 # Reproducible timestamps: use the pinned commit date of the given repo.
 commit_epoch() { git -C "$1" log -1 --format=%ct; }
 

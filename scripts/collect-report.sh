@@ -4,7 +4,8 @@
 #
 #   scripts/collect-report.sh [device-ip]
 . "$(dirname "$0")/lib.sh"
-need curl python3
+need curl
+find_python
 IP="${1:-172.16.42.1}"
 DIR="$H3_OUT/device-reports/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$DIR"
@@ -18,4 +19,4 @@ for f in idle-report.json sensors.json dmesg-boot.txt profile; do
 	fi
 done
 [ -f "$DIR/idle-report.json" ] || die "no idle report; nothing to evaluate"
-python3 "$H3_ROOT/tests/phase1-acceptance.py" "$DIR/idle-report.json" | tee "$DIR/acceptance.txt"
+"$PYTHON" "$H3_ROOT/tests/phase1-acceptance.py" "$DIR/idle-report.json" | tee "$DIR/acceptance.txt"

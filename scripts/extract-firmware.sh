@@ -5,7 +5,8 @@
 #
 #   scripts/extract-firmware.sh [component...]   # e.g. gpu modem; default all
 . "$(dirname "$0")/lib.sh"
-need adb python3
+need adb
+find_python
 DEST="${H3_FIRMWARE_DIR:-$H3_ROOT/firmware}"
 MANIFEST="$H3_DEVICE_DIR/firmware-manifest.json"
 adb get-state >/dev/null 2>&1 || die "no Android device over adb"
@@ -14,7 +15,7 @@ has_root=0
 adb shell 'su -c id' 2>/dev/null | grep -q 'uid=0' && has_root=1
 
 # lines: <target path> <android glob>
-python3 - "$MANIFEST" "$@" <<'EOF' |
+"$PYTHON" - "$MANIFEST" "$@" <<'EOF' |
 import json, sys
 m = json.load(open(sys.argv[1])); want = set(sys.argv[2:])
 for f in m["files"]:

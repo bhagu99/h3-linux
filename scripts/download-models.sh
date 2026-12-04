@@ -11,7 +11,8 @@
 # You must confirm that the MiniMax H3 Community License permits your use in
 # your territory: pass --accept-minimax-license only after reading it.
 . "$(dirname "$0")/lib.sh"
-need curl python3 sha256sum
+need curl sha256sum
+find_python
 MANIFEST="$H3_ROOT/model-manager/models.json"
 DEST="${H3_MODELS_DIR:-$H3_ROOT/models}"
 
@@ -19,7 +20,7 @@ accept=0 sets=()
 for a in "$@"; do
 	case "$a" in
 		--accept-minimax-license) accept=1 ;;
-		--list) python3 - "$MANIFEST" <<'EOF'
+		--list) "$PYTHON" - "$MANIFEST" <<'EOF'
 import json, sys
 m = json.load(open(sys.argv[1]))
 for name, ids in m["sets"].items():
@@ -33,12 +34,12 @@ EOF
 done
 [ ${#sets[@]} -gt 0 ] || die "usage: $0 --accept-minimax-license <set>... (see --list)"
 if [ "$accept" != 1 ]; then
-	python3 -c "import json;[print(n) for n in json.load(open('$MANIFEST'))['notes']]"
+	"$PYTHON" -c "import json;[print(n) for n in json.load(open('$MANIFEST'))['notes']]"
 	die "read the MiniMax H3 Community License, then re-run with --accept-minimax-license"
 fi
 
 # Emit: id source-repo revision path size sha256 (one per line, deduplicated)
-plan="$(python3 - "$MANIFEST" "${sets[@]}" <<'EOF'
+plan="$("$PYTHON" - "$MANIFEST" "${sets[@]}" <<'EOF'
 import json, sys
 m = json.load(open(sys.argv[1])); seen = set()
 for s in sys.argv[2:]:

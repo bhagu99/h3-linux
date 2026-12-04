@@ -11,6 +11,7 @@
 #   scripts/temporary-boot.sh [path/to/boot.img] [--yes]
 . "$(dirname "$0")/lib.sh"
 need fastboot sha256sum
+find_python
 
 IMG="$H3_OUT/boot.img" yes=0
 for a in "$@"; do
@@ -20,7 +21,7 @@ done
 
 # Integrity: must match the header-verified manifest written at build time.
 if [ -f "$IMG.json" ]; then
-	want=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sha256'])" "$IMG.json")
+	want=$("$PYTHON" -c "import json,sys;print(json.load(open(sys.argv[1]))['sha256'])" "$IMG.json")
 	[ "$(sha256_file "$IMG")" = "$want" ] || die "$IMG does not match $IMG.json (corrupt or replaced)"
 else
 	warn "no $IMG.json next to the image: it was not verified by build-boot-image.sh"

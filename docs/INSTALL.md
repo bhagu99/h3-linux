@@ -16,6 +16,7 @@
 * OnePlus 7 Pro (codename **guacamole**), e.g. GM1910/GM1911/GM1913/GM1917. The T-Mobile GM1915 also needs a carrier unlock token. The **OnePlus 7 Pro 5G** is a different device. The OnePlus 7 (guacamoleb) and 7T (hotdogb) use different device trees. **Do not use this image on any of those.**
 * A computer with Android platform-tools (`adb`, `fastboot`). On Windows, install the Google USB driver if `fastboot devices` shows nothing.
 * A USB-C data cable.
+* To run the helper scripts: bash, curl and Python 3. On Windows, run them from **Git Bash** with `adb`/`fastboot` on `PATH`; the scripts use `python` when `python3` is only the Microsoft Store stub.
 
 Check the device from Android: *Settings → About phone* shows "OnePlus 7 Pro", or `adb shell getprop ro.product.device` prints `guacamole` (or `OnePlus7Pro`, depending on the firmware).
 
