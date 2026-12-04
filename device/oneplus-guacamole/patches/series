@@ -1,0 +1,7 @@
+# Kernel patches, applied in order by scripts/build-kernel.sh.
+# Format: <minimum H3_PHASE> <patch file>
+# A patch is applied when H3_PHASE >= its minimum phase. Default H3_PHASE=1,
+# so Phase 1 builds the pinned postmarketOS tree with no device patches.
+# Both patches below are UNVERIFIED on hardware (see docs/PHASES.md).
+2 0001-arm64-dts-qcom-guacamole-enable-pm8150b-fuel-gauge.patch
+3 0002-arm64-dts-qcom-guacamole-enable-adreno-640.patch

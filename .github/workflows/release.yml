@@ -1,0 +1,62 @@
+name: release
+
+# Publishes a versioned PRE-release. Every H3 Linux build is experimental and
+# unverified on hardware until the phase acceptance reports say otherwise;
+# releases never contain device firmware or model weights.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create (e.g. v0.1.0-phase1)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  os:
+    uses: ./.github/workflows/build-os.yml
+
+  inference:
+    uses: ./.github/workflows/build-inference.yml
+
+  publish:
+    needs: [os, inference]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: h3-os-phase1
+          path: release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: h3-inference-cpu
+          path: release
+
+      - name: Recovery tools and docs
+        run: |
+          zip -r release/recovery-tools.zip \
+            scripts/lib.sh scripts/temporary-boot.sh scripts/restore-device.sh \
+            scripts/extract-firmware.sh scripts/collect-report.sh tests/phase1-acceptance.py \
+            versions.lock device/oneplus-guacamole/bootimg.conf \
+            device/oneplus-guacamole/firmware-manifest.json docs/INSTALL.md
+          cp docs/INSTALL.md release/INSTALL.md
+          rm -f release/SHA256SUMS
+          (cd release && sha256sum -- * > SHA256SUMS)
+          cat release/SHA256SUMS
+
+      - name: Publish pre-release
+        run: |
+          gh release create "$TAG" release/* --prerelease --target "$GITHUB_SHA" \
+            --title "H3 Linux $TAG (experimental)" \
+            --notes "Experimental build. Unverified on hardware unless a device acceptance report is attached. Read INSTALL.md first. No device firmware or model weights are included."

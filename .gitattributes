@@ -1,0 +1,5 @@
+# Everything here is built and run on Linux: never convert to CRLF.
+* text=auto eol=lf
+*.patch -text
+*.png binary
+*.jpg binary

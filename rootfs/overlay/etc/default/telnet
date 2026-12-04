@@ -1,0 +1,4 @@
+# Read by Buildroot's /etc/init.d/S50telnet.
+# Bind only to the USB link address: telnet is a Phase 1 debug shell that
+# must never be reachable over Wi-Fi.
+TELNETD_ARGS="-F -b 172.16.42.1"

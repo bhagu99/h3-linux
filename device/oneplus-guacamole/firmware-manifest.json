@@ -1,0 +1,69 @@
+{
+  "device": "oneplus-guacamole",
+  "schema": 1,
+  "notes": [
+    "Firmware names come from the pinned kernel tree (v7.0.0-sm8150): drivers/gpu/drm/msm/adreno/a6xx_catalog.c (chip id 0x06040001 = Adreno 640) and arch/arm64/boot/dts/qcom/sm8150-oneplus-common.dtsi.",
+    "Files with redistributable=false are signed by Qualcomm/OnePlus for this device. They are never committed, downloaded or published by H3 Linux. scripts/extract-firmware.sh copies them from the user's own phone into ./firmware/ (git-ignored).",
+    "android_source paths are where stock OxygenOS / LineageOS usually keep these files. They are candidates, not verified paths: the extraction script tries each and reports what it found."
+  ],
+  "files": [
+    {
+      "path": "qcom/a630_sqe.fw",
+      "component": "gpu",
+      "phase": 3,
+      "required_by": "drm/msm a6xx (ADRENO_FW_SQE for Adreno 640)",
+      "redistributable": true,
+      "source": "linux-firmware (Buildroot BR2_PACKAGE_LINUX_FIRMWARE_QCOM_ADRENO)"
+    },
+    {
+      "path": "qcom/a640_gmu.bin",
+      "component": "gpu",
+      "phase": 3,
+      "required_by": "drm/msm a6xx (ADRENO_FW_GMU for Adreno 640)",
+      "redistributable": true,
+      "source": "linux-firmware (Buildroot BR2_PACKAGE_LINUX_FIRMWARE_QCOM_ADRENO)"
+    },
+    {
+      "path": "qcom/sm8150/oneplus7/a640_zap.mdt",
+      "component": "gpu",
+      "phase": 3,
+      "required_by": "zap-shader firmware-name in patches/0002-arm64-dts-qcom-guacamole-enable-adreno-640.patch",
+      "redistributable": false,
+      "split_segments": "a640_zap.b00 .. a640_zap.bNN must be copied next to the .mdt",
+      "android_source": ["/vendor/firmware/a640_zap.mdt", "/vendor/firmware/a640_zap.b*"]
+    },
+    {
+      "path": "qcom/sm8150/oneplus7/modem.mdt",
+      "component": "modem (needed by Wi-Fi on WCN3990)",
+      "phase": 2,
+      "required_by": "&remoteproc_mpss firmware-name in sm8150-oneplus-common.dtsi",
+      "redistributable": false,
+      "split_segments": "modem.b00 .. modem.bNN",
+      "android_source": ["/vendor/firmware_mnt/image/modem.mdt", "/vendor/firmware_mnt/image/modem.b*"]
+    },
+    {
+      "path": "ath10k/WCN3990/hw1.0/",
+      "component": "wifi",
+      "phase": 2,
+      "required_by": "ath10k_snoc",
+      "redistributable": true,
+      "source": "linux-firmware; board-2.bin may need the device-specific board file (unverified)"
+    }
+  ],
+  "userspace_requirements": [
+    {
+      "name": "rmtfs",
+      "phase": 2,
+      "why": "modem remote filesystem service; needed before the modem (and therefore Wi-Fi) starts",
+      "buildroot_package": null,
+      "upstream": "https://github.com/linux-msm/rmtfs"
+    },
+    {
+      "name": "tqftpserv",
+      "phase": 2,
+      "why": "TFTP-over-QRTR server the modem uses to read firmware",
+      "buildroot_package": null,
+      "upstream": "https://github.com/linux-msm/tqftpserv"
+    }
+  ]
+}

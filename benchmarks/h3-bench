@@ -1,0 +1,97 @@
+#!/bin/sh
+# h3-bench: measured hardware benchmarks for H3 Linux.
+#
+#   h3-bench storage [DEVICE] [RUNTIME_S]   UFS sequential + random read (fio)
+#   h3-bench thermal [SECONDS]              sustained 8-core load: temps, clocks
+#   h3-bench idle                           idle RAM (wraps h3-diag)
+#   h3-bench all
+#
+# Results: JSON in $H3_BENCH_DIR (default /run/h3/bench, tmpfs) plus a text
+# line on stdout. Every number is measured on this device in this run;
+# nothing is estimated. Storage tests open the device read-only (fio
+# --readonly): no data is written, no flash wear.
+set -eu
+OUT="${H3_BENCH_DIR:-/run/h3/bench}"
+mkdir -p "$OUT"
+TS=$(date +%Y%m%d-%H%M%S)
+
+meta() {
+	printf '"measured":true,"timestamp":%s,"kernel":"%s","profile":"%s"' \
+		"$(date +%s)" "$(uname -r)" "$(cat /run/h3/profile 2>/dev/null || echo none)"
+}
+
+hottest() {
+	for z in /sys/class/thermal/thermal_zone*; do cat "$z/temp" 2>/dev/null; done | sort -rn | head -n1
+}
+
+largest_disk() {
+	for b in /sys/block/sd*; do
+		[ -e "$b" ] && echo "$(cat "$b/size") /dev/$(basename "$b")"
+	done | sort -rn | head -n1 | cut -d' ' -f2
+}
+
+# fio terse v3: field 6 read KiB, 7 read KiB/s, 8 read IOPS, 9 runtime ms
+fio_read() { # fio_read <name> <dev> <rw> <bs> <jobs> <runtime>
+	fio --name="$1" --filename="$2" --readonly --rw="$3" --bs="$4" --direct=1 \
+		--ioengine=psync --numjobs="$5" --group_reporting --time_based \
+		--runtime="$6" --output-format=terse --terse-version=3 2>/dev/null |
+		awk -F';' '{ printf "{\"kib_per_s\":%s,\"iops\":%s,\"runtime_ms\":%s}", $7, $8, $9 }'
+}
+
+bench_storage() {
+	dev="${1:-$(largest_disk)}" rt="${2:-20}"
+	[ -b "$dev" ] || { echo "h3-bench: no block device ($dev)" >&2; return 1; }
+	command -v fio >/dev/null || { echo "h3-bench: fio not installed" >&2; return 1; }
+	echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+	seq=$(fio_read seqread "$dev" read 1M 1 "$rt")
+	rnd=$(fio_read randread "$dev" randread 4k 4 "$rt")
+	f="$OUT/storage-$TS.json"
+	printf '{"benchmark":"storage",%s,"device":"%s","seq_read_1m_qd1":%s,"rand_read_4k_4jobs":%s}\n' \
+		"$(meta)" "$dev" "$seq" "$rnd" > "$f"
+	echo "storage: $(cat "$f")"
+}
+
+bench_thermal() {
+	secs="${1:-300}"
+	command -v stress-ng >/dev/null || { echo "h3-bench: stress-ng not installed" >&2; return 1; }
+	csv="$OUT/thermal-$TS.csv"
+	cols=$(for p in /sys/devices/system/cpu/cpufreq/policy*; do printf ',%s_khz' "$(basename "$p")"; done)
+	echo "t_s,hottest_mc$cols" > "$csv"
+	start_temp=$(hottest)
+	stress-ng --cpu 8 --timeout "${secs}s" --metrics-brief > "$OUT/thermal-$TS.stress-ng.txt" 2>&1 &
+	sp=$!
+	t=0 max=0 first_throttle=null
+	while kill -0 "$sp" 2>/dev/null; do
+		temp=$(hottest)
+		freqs=""
+		throttled=0
+		for p in /sys/devices/system/cpu/cpufreq/policy*; do
+			cur=$(cat "$p/scaling_cur_freq"); hw=$(cat "$p/cpuinfo_max_freq")
+			freqs="$freqs,$cur"
+			[ "$cur" -lt $((hw * 95 / 100)) ] && throttled=1
+		done
+		echo "$t,$temp$freqs" >> "$csv"
+		[ "$temp" -gt "$max" ] && max=$temp
+		[ "$throttled" = 1 ] && [ "$first_throttle" = null ] && [ "$t" -ge 4 ] && first_throttle=$t
+		sleep 2; t=$((t + 2))
+	done
+	wait "$sp" || true
+	f="$OUT/thermal-$TS.json"
+	printf '{"benchmark":"thermal",%s,"duration_s":%s,"start_hottest_mc":%s,"max_hottest_mc":%s,"end_hottest_mc":%s,"first_clock_drop_s":%s,"trace_csv":"%s","note":"first_clock_drop_s = first sample (after 4 s) where any cluster ran below 95%% of its hardware max: throttling or governor choice"}\n' \
+		"$(meta)" "$secs" "$start_temp" "$max" "$(hottest)" "$first_throttle" "$csv" > "$f"
+	echo "thermal: $(cat "$f")"
+}
+
+bench_idle() {
+	f="$OUT/idle-$TS.json"
+	h3-diag > "$f"
+	echo "idle: $(h3-diag --text | grep '^memory:')"
+}
+
+case "${1:-}" in
+storage) shift; bench_storage "$@" ;;
+thermal) shift; bench_thermal "$@" ;;
+idle) bench_idle ;;
+all) bench_idle; bench_storage; bench_thermal ;;
+*) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

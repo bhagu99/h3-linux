@@ -1,0 +1,13 @@
+#!/bin/sh
+# Phase 1 acceptance data: after the system has settled, record a full
+# diagnostic snapshot including the measured idle RAM use.
+case "$1" in
+start)
+	(
+		sleep 60
+		h3-diag > /run/h3/idle-report.json 2> /run/h3/idle-report.err
+		dmesg > /run/h3/dmesg-boot.txt
+	) </dev/null >/dev/null 2>&1 &
+	;;
+esac
+exit 0

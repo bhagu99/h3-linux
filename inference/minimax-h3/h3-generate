@@ -1,0 +1,76 @@
+#!/bin/sh
+# h3-generate: run one MiniMax-H3 generation with stable-diffusion.cpp under
+# h3-guard. EXPERIMENTAL (Phase 8): unverified on the OnePlus 7 Pro.
+#
+#   h3-generate -p "prompt" [-W 256] [-H 256] [-f 5] [-s 4] [--seed N]
+#               [--mode t2v|ref2v] [-r ref.png] [--audio] [-o out.webm]
+#
+# Every sd-cli flag used here exists in the pinned stable-diffusion.cpp
+# (examples/common, commit in /etc/h3-release) and in
+# docs/models/minimax_h3.md. Constraints from that document:
+#   width/height multiple of 32; frames on the 17k+5 grid (min 5);
+#   fps fixed at 24; cfg-scale 1.0 (distilled, cfg-free).
+set -eu
+MODELS="${H3_MODELS_DIR:-/data/models}"
+OUTDIR="${H3_OUTPUT_DIR:-/data/output}"
+PROFILE="$(cat /run/h3/profile 2>/dev/null || echo balanced)"
+W=256 H=256 F=5 STEPS=4 SEED=-1 MODE=t2v REF="" AUDIO=0 PROMPT="" OUT=""
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-p) PROMPT="$2"; shift ;;
+		-W) W="$2"; shift ;;
+		-H) H="$2"; shift ;;
+		-f) F="$2"; shift ;;
+		-s) STEPS="$2"; shift ;;
+		--seed) SEED="$2"; shift ;;
+		--mode) MODE="$2"; shift ;;
+		-r) REF="$2"; shift ;;
+		--audio) AUDIO=1 ;;
+		-o) OUT="$2"; shift ;;
+		*) echo "h3-generate: unknown argument $1" >&2; exit 2 ;;
+	esac
+	shift
+done
+command -v sd-cli >/dev/null || { echo "h3-generate: sd-cli not installed (build with scripts/build-inference.sh)" >&2; exit 1; }
+[ -n "$PROMPT" ] || { echo "h3-generate: -p PROMPT is required" >&2; exit 2; }
+[ $((W % 32)) -eq 0 ] && [ $((H % 32)) -eq 0 ] || { echo "width/height must be multiples of 32" >&2; exit 2; }
+[ "$F" -ge 5 ] && [ $(((F - 5) % 17)) -eq 0 ] || { echo "frames must be 5, 22, 39, 56, ... (17k+5)" >&2; exit 2; }
+
+case "$MODE" in
+	t2v) DIT="$MODELS/minimax_h3_fl2va_pruned-Q2_K.gguf" ;;
+	ref2v) DIT="$MODELS/minimax_h3_ref2va_pruned-Q2_K.gguf"
+	       [ -n "$REF" ] || { echo "ref2v needs -r image" >&2; exit 2; } ;;
+	*) echo "mode must be t2v or ref2v" >&2; exit 2 ;;
+esac
+TE="$MODELS/qwen3vl_32b_minimax_h3-Q2_K_M.gguf"
+VAE="$MODELS/minimax_h3_video_vae_fp16.safetensors"
+AVAE="$MODELS/minimax_h3_audio_vae_fp32.safetensors"
+for m in "$DIT" "$TE" "$VAE"; do [ -f "$m" ] || { echo "missing model file $m" >&2; exit 1; }; done
+
+# Weight residency by physical RAM. Starting points, NOT measured: see
+# docs/MEMORY.md. The 13.1 GB text encoder never fits in RAM, so it always
+# streams from storage (--params-backend te=disk).
+mem_gib=$(( $(awk '/^MemTotal:/ {print $2}' "${H3_MEMINFO:-/proc/meminfo}") / 1048576 ))
+if [ "$mem_gib" -ge 10 ]; then
+	PARAMS="te=disk"
+else
+	PARAMS="te=disk,diffusion=disk"
+fi
+BACKEND="${H3_BACKEND:-cpu}"
+
+mkdir -p "$OUTDIR"
+[ -n "$OUT" ] || OUT="$OUTDIR/h3-$(date +%Y%m%d-%H%M%S).webm"
+set -- -M vid_gen --diffusion-model "$DIT" --llm "$TE" --vae "$VAE" \
+	-p "$PROMPT" --cfg-scale 1.0 -W "$W" -H "$H" --video-frames "$F" --fps 24 \
+	--steps "$STEPS" --seed "$SEED" --rng cpu \
+	--backend "$BACKEND" --params-backend "$PARAMS" \
+	--vae-tiling --temporal-tiling \
+	--model-args minimax_h3_attn_chunk_budget=0.25 \
+	--threads "$(nproc)" -o "$OUT" -v
+[ "$AUDIO" = 1 ] && set -- "$@" --audio-vae "$AVAE"
+[ -n "$REF" ] && set -- "$@" -r "$REF"
+
+echo "h3-generate: profile=$PROFILE ram=${mem_gib}GiB params-backend=$PARAMS backend=$BACKEND" >&2
+exec h3-guard -c "/etc/h3/profiles/$PROFILE.conf" -s storage_path="$OUTDIR" \
+	-S /run/h3/job.json -- sd-cli "$@"

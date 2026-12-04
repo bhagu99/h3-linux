@@ -1,0 +1,34 @@
+From: H3 Linux
+Subject: [PATCH] arm64: dts: qcom: sm8150-oneplus-guacamole: enable Adreno 640
+
+Enable the GMU and GPU nodes and point the zap shader at the OEM-signed
+firmware extracted from the device. Mirrors sm8150-xiaomi-raphael.dts.
+Applies on top of 0001. UNVERIFIED on hardware.
+---
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts b/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts
+index ede5a37..e4ecf24 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts
+@@ -86,3 +86,22 @@ &pm8150b_fg {
+ 	status = "okay";
+ 	monitored-battery = <&battery>;
+ };
++
++/*
++ * H3 Linux: enable the Adreno 640 GPU and its GMU for compute (Turnip).
++ * The zap shader is signed by the OEM and is NOT redistributable: it has to
++ * be extracted from the user's own device (vendor/firmware/a640_zap.*).
++ * UNVERIFIED on hardware; mirrors sm8150-xiaomi-raphael.dts.
++ */
++&gmu {
++	status = "okay";
++};
++
++&gpu {
++	status = "okay";
++
++	zap-shader {
++		memory-region = <&gpu_mem>;
++		firmware-name = "qcom/sm8150/oneplus7/a640_zap.mdt";
++	};
++};

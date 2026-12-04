@@ -1,0 +1,4 @@
+menu "H3 Linux"
+source "$BR2_EXTERNAL_H3_PATH/package/h3-guard/Config.in"
+source "$BR2_EXTERNAL_H3_PATH/package/stable-diffusion-cpp/Config.in"
+endmenu

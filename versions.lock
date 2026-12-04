@@ -1,0 +1,38 @@
+# H3 Linux pinned sources. Sourced by scripts/lib.sh (POSIX shell syntax).
+# Every pin was resolved against the live upstream on 2026-12-04.
+# Changing a pin means re-running the full build and the device acceptance
+# tests for every phase that the pin touches (see docs/PHASES.md).
+
+# --- Kernel ---------------------------------------------------------------
+# postmarketOS SoC tree for SM8150. This is the tree postmarketOS ships for
+# the OnePlus 7 Pro (pmaports device/testing/linux-postmarketos-qcom-sm8150).
+KERNEL_GIT="https://gitlab.postmarketos.org/soc/qualcomm-sm8150/linux.git"
+KERNEL_TAG="v7.0.0-sm8150"
+# Commit that the annotated tag above points to (verified after clone).
+KERNEL_COMMIT="8e126dbc4044ef2cec3ebe5754ddb05faa554af6"
+
+# Known-good postmarketOS kernel config for that tree, used as the baseline.
+PMAPORTS_GIT="https://gitlab.postmarketos.org/postmarketOS/pmaports.git"
+PMAPORTS_COMMIT="dd4a1bc332238f318b2d100899352c5b28c3396d"
+PMAPORTS_KCONFIG_PATH="device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64"
+# sha512 as recorded in that commit's APKBUILD.
+PMAPORTS_KCONFIG_SHA512="3c2f9f6b2816935768e025da8b2013ae3092841b7d0b4679d7a87b5944f97687a6e1e9716cb2959d1563354eb08d032e5d2f44483ad526d6bc7cfdcfdc86bc37"
+
+# LLVM major version used for the kernel (postmarketOS builds with LLVM=1).
+KERNEL_LLVM_SUFFIX="-18"
+
+# --- Root filesystem ------------------------------------------------------
+BUILDROOT_GIT="https://gitlab.com/buildroot.org/buildroot.git"
+BUILDROOT_TAG="2026.02.3"
+BUILDROOT_COMMIT="679b9ead7620bbf193620d1ebf56f53c1764d37a"
+
+# --- Boot image tooling ---------------------------------------------------
+MKBOOTIMG_GIT="https://android.googlesource.com/platform/system/tools/mkbootimg"
+MKBOOTIMG_COMMIT="d2bb0af5ba6d3198a3e99529c97eda1be0b5a093"
+
+# --- Inference engine -----------------------------------------------------
+# Also pinned in buildroot/package/stable-diffusion-cpp/stable-diffusion-cpp.mk
+SDCPP_GIT="https://github.com/leejet/stable-diffusion.cpp.git"
+SDCPP_COMMIT="5fdf590e4aa44598bdaeec3fbfa956aaed98b609"
+# ggml submodule commit at SDCPP_COMMIT (informational; the submodule pins it).
+SDCPP_GGML_COMMIT="a30080c041b263044264b4dac3d043b3cdf6653b"

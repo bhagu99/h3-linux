@@ -1,0 +1,177 @@
+#!/bin/sh
+# h3-diag: hardware and OS state report for H3 Linux, as JSON on stdout.
+#
+#   h3-diag            full report
+#   h3-diag --text     short human-readable summary
+#
+# Everything is read from the running kernel at the time of the call; all
+# values are measurements, none are estimates. Fields that cannot be read
+# are null. Read-only: writes nothing except to stdout.
+set -u
+
+jesc() { # JSON-escape stdin (multi-line) into a quoted string
+	awk 'BEGIN { ORS = ""; printf "\"" }
+	{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "")
+	  if (NR > 1) printf "\\n"; printf "%s", $0 }
+	END { printf "\"" }'
+}
+js() { printf '%s' "$1" | jesc; }
+num() { case "${1:-}" in ''|*[!0-9.-]*) printf null ;; *) printf '%s' "$1" ;; esac; }
+rd() { cat "$1" 2>/dev/null | head -n1; }
+mi() { awk -v k="$1:" '$1 == k { print $2 }' /proc/meminfo; }
+
+# join items given on stdin (one JSON value per line) into an array
+arr() { awk 'BEGIN { printf "[" } { if (NR > 1) printf ","; printf "%s", $0 } END { printf "]" }'; }
+
+section_meta() {
+	printf '"meta":{"timestamp":%s,"uptime_s":%s,' "$(date +%s)" "$(num "$(awk '{print $1}' /proc/uptime)")"
+	printf '"model":%s,' "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null | jesc)"
+	printf '"compatible":%s,' "$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null | jesc)"
+	printf '"kernel":%s,' "$(uname -r | jesc)"
+	printf '"cmdline":%s,' "$(jesc < /proc/cmdline)"
+	printf '"h3_release":%s}' "$(cat /etc/h3-release 2>/dev/null | jesc)"
+}
+
+section_cpu() {
+	printf '"cpu":{"online":%s,"policies":' "$(js "$(rd /sys/devices/system/cpu/online)")"
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+		printf '{"policy":%s,"cpus":%s,"governor":%s,"cur_khz":%s,"max_khz":%s,"hw_max_khz":%s}\n' \
+			"$(js "$(basename "$p")")" "$(js "$(rd "$p/related_cpus")")" \
+			"$(js "$(rd "$p/scaling_governor")")" "$(num "$(rd "$p/scaling_cur_freq")")" \
+			"$(num "$(rd "$p/scaling_max_freq")")" "$(num "$(rd "$p/cpuinfo_max_freq")")"
+	done | arr
+	printf '}'
+}
+
+section_memory() {
+	total=$(mi MemTotal) avail=$(mi MemAvailable)
+	printf '"memory":{"measured":true,"mem_total_kb":%s,"mem_available_kb":%s,' "$(num "$total")" "$(num "$avail")"
+	printf '"used_kb":%s,' "$(num "$(( ${total:-0} - ${avail:-0} ))")"
+	for k in MemFree Buffers Cached Shmem AnonPages Mapped Slab KernelStack PageTables SwapTotal SwapFree; do
+		printf '"%s_kb":%s,' "$(echo "$k" | tr 'A-Z' 'a-z')" "$(num "$(mi "$k")")"
+	done
+	printf '"zram_mm_stat":%s,' "$(js "$(rd /sys/block/zram0/mm_stat)")"
+	printf '"zram_algorithm":%s,' "$(js "$(rd /sys/block/zram0/comp_algorithm)")"
+	printf '"swaps":%s,' "$(jesc < /proc/swaps)"
+	printf '"thp":%s,' "$(js "$(rd /sys/kernel/mm/transparent_hugepage/enabled)")"
+	printf '"psi_memory":%s,"psi_cpu":%s,"psi_io":%s,' \
+		"$(cat /proc/pressure/memory 2>/dev/null | jesc)" \
+		"$(cat /proc/pressure/cpu 2>/dev/null | jesc)" \
+		"$(cat /proc/pressure/io 2>/dev/null | jesc)"
+	printf '"top_rss":'
+	for s in /proc/[0-9]*/status; do
+		awk '/^Name:/ { n = $2 } /^VmRSS:/ { r = $2 } END { if (r) print r, n }' "$s" 2>/dev/null
+	done | sort -rn | head -n 10 | while read -r rss name; do
+		printf '{"name":%s,"rss_kb":%s}\n' "$(js "$name")" "$(num "$rss")"
+	done | arr
+	printf '}'
+}
+
+section_thermal() {
+	printf '"thermal":{"zones":'
+	for z in /sys/class/thermal/thermal_zone*; do
+		[ -d "$z" ] || continue
+		printf '{"zone":%s,"type":%s,"temp_mc":%s}\n' "$(js "$(basename "$z")")" \
+			"$(js "$(rd "$z/type")")" "$(num "$(rd "$z/temp")")"
+	done | arr
+	printf ',"cooling_devices":'
+	for c in /sys/class/thermal/cooling_device*; do
+		[ -d "$c" ] || continue
+		printf '{"type":%s,"cur_state":%s,"max_state":%s}\n' "$(js "$(rd "$c/type")")" \
+			"$(num "$(rd "$c/cur_state")")" "$(num "$(rd "$c/max_state")")"
+	done | arr
+	printf '}'
+}
+
+section_power() {
+	printf '"power_supply":'
+	for s in /sys/class/power_supply/*; do
+		[ -d "$s" ] || continue
+		printf '{"name":%s,"type":%s,"status":%s,"capacity":%s,"voltage_now_uv":%s,"current_now_ua":%s,"temp_dc":%s}\n' \
+			"$(js "$(basename "$s")")" "$(js "$(rd "$s/type")")" "$(js "$(rd "$s/status")")" \
+			"$(num "$(rd "$s/capacity")")" "$(num "$(rd "$s/voltage_now")")" \
+			"$(num "$(rd "$s/current_now")")" "$(num "$(rd "$s/temp")")"
+	done | arr
+}
+
+section_gpu() {
+	printf '"gpu":{"dri_nodes":'
+	ls /dev/dri 2>/dev/null | while read -r n; do js "$n"; echo; done | arr
+	printf ',"drm_drivers":'
+	for d in /sys/class/drm/card* /sys/class/drm/renderD*; do
+		[ -e "$d/device/driver" ] || continue
+		printf '{"node":%s,"driver":%s}\n' "$(js "$(basename "$d")")" \
+			"$(js "$(basename "$(readlink "$d/device/driver")")")"
+	done | arr
+	printf ',"devfreq":'
+	for d in /sys/class/devfreq/*; do
+		[ -d "$d" ] || continue
+		printf '{"name":%s,"governor":%s,"cur_hz":%s,"max_hz":%s,"available_hz":%s}\n' \
+			"$(js "$(basename "$d")")" "$(js "$(rd "$d/governor")")" "$(num "$(rd "$d/cur_freq")")" \
+			"$(num "$(rd "$d/max_freq")")" "$(js "$(rd "$d/available_frequencies")")"
+	done | arr
+	printf ',"kernel_log":%s' "$(dmesg 2>/dev/null | grep -iE 'adreno|a6xx|a640|zap|gmu|msm_dpu|msm_drm' | tail -n 40 | jesc)"
+	if command -v vulkaninfo >/dev/null 2>&1; then
+		printf ',"vulkaninfo_summary":%s' "$(vulkaninfo --summary 2>&1 | head -n 120 | jesc)"
+	else
+		printf ',"vulkaninfo_summary":null'
+	fi
+	printf '}'
+}
+
+section_storage() {
+	printf '"storage":{"block_devices":'
+	for b in /sys/block/*; do
+		n=$(basename "$b")
+		case "$n" in loop*|ram*|zram*) continue ;; esac
+		sectors=$(rd "$b/size")
+		printf '{"name":%s,"size_bytes":%s,"model":%s,"vendor":%s}\n' "$(js "$n")" \
+			"$(num "$(( ${sectors:-0} * 512 ))")" \
+			"$(js "$(rd "$b/device/model" | sed 's/ *$//')")" "$(js "$(rd "$b/device/vendor" | sed 's/ *$//')")"
+	done | arr
+	printf ',"mounts":%s}' "$(grep -vE ' (proc|sysfs|devpts|cgroup2?|configfs|debugfs|tracefs|securityfs|pstore|bpf|mqueue) ' /proc/mounts | jesc)"
+}
+
+section_misc() {
+	printf '"usb_gadget":{"udc":%s,"state":%s,"function":%s},' \
+		"$(js "$(ls /sys/class/udc 2>/dev/null | head -n1)")" \
+		"$(js "$(cat /sys/class/udc/*/state 2>/dev/null | head -n1)")" \
+		"$(js "$(ls /sys/kernel/config/usb_gadget/h3/functions 2>/dev/null | head -n1)")"
+	printf '"remoteproc":'
+	for r in /sys/class/remoteproc/*; do
+		[ -d "$r" ] || continue
+		printf '{"name":%s,"state":%s,"firmware":%s}\n' "$(js "$(rd "$r/name")")" \
+			"$(js "$(rd "$r/state")")" "$(js "$(rd "$r/firmware")")"
+	done | arr
+	printf ',"network":%s' "$(ip -o addr 2>/dev/null | jesc)"
+	printf ',"firmware_errors":%s' "$(dmesg 2>/dev/null | grep -iE 'firmware|direct firmware load' | grep -iE 'fail|error' | tail -n 30 | jesc)"
+	printf ',"guard":%s' "$(cat /run/h3/sensors.json 2>/dev/null | jesc)"
+}
+
+text_summary() {
+	total=$(mi MemTotal) avail=$(mi MemAvailable)
+	echo "model:    $(tr -d '\0' < /proc/device-tree/model 2>/dev/null)"
+	echo "kernel:   $(uname -r)"
+	echo "cpus:     $(rd /sys/devices/system/cpu/online)"
+	echo "memory:   total $((total / 1024)) MiB, available $((avail / 1024)) MiB, used $(((total - avail) / 1024)) MiB (measured)"
+	echo "swap:     $(awk 'NR > 1 { printf "%s(%s KiB, prio %s) ", $1, $3, $5 }' /proc/swaps)"
+	hot=$(for z in /sys/class/thermal/thermal_zone*; do echo "$(rd "$z/temp") $(rd "$z/type")"; done | sort -rn | head -n1)
+	echo "hottest:  ${hot:-n/a} (mC)"
+	echo "gpu:      $(ls /dev/dri 2>/dev/null | tr '\n' ' ')"
+	echo "battery:  $(cat /sys/class/power_supply/*/capacity 2>/dev/null | head -n1 || echo n/a)"
+	echo "usb:      $(cat /sys/class/udc/*/state 2>/dev/null | head -n1)"
+}
+
+if [ "${1:-}" = "--text" ]; then text_summary; exit 0; fi
+
+printf '{"schema":1,'
+section_meta;    printf ','
+section_cpu;     printf ','
+section_memory;  printf ','
+section_thermal; printf ','
+section_power;   printf ','
+section_gpu;     printf ','
+section_storage; printf ','
+section_misc
+printf '}\n'

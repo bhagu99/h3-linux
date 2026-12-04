@@ -1,0 +1,80 @@
+# Development phases and acceptance criteria
+
+A phase is **accepted** only when its criteria are met by measurements from a
+real OnePlus 7 Pro, with the evidence (report files) attached to the PR or
+release. A phase is never marked done from an assumed result.
+
+Status key: **built** = the code exists and CI builds it · **unverified** = not yet run on hardware · **accepted** = criteria met with evidence.
+
+| Phase | Status |
+|---|---|
+| 1 Linux boot | built, **unverified** |
+| 2 Hardware init | patch for battery monitoring written (unverified); storage decision pending |
+| 3 GPU | DTS patch, Mesa Turnip Buildroot patch, firmware extraction written (unverified) |
+| 4 Small LLM on CPU | engine package builds in CI (`build-inference.yml`); no device run |
+| 5 Image generation | not started |
+| 6 H3 validation | not started |
+| 7 Memory optimization | wrappers written (`h3-generate`, `h3-swap`, `h3-guard`); not measured |
+| 8 First video | not started |
+| 9 Performance | not started |
+| 10 Product (web UI, REST API, ComfyUI adapter) | not started |
+
+---
+
+## Phase 1: Linux boot
+
+Deliverables: `boot.img` (kernel `v7.0.0-sm8150` + `-h3` fragment, appended DTB, Buildroot initramfs), USB networking, telnet debug shell, `h3-diag`, `h3-bench`, `h3-guard` sensor monitor, zram.
+
+Procedure: `scripts/temporary-boot.sh`, wait 60 s, then `scripts/collect-report.sh`.
+
+| Gate | Criterion (checked by `tests/phase1-acceptance.py`) |
+|---|---|
+| P1.1 | `/proc/device-tree/model` = "OnePlus 7 Pro" and the kernel release contains `-h3` |
+| P1.2 | CPUs `0-7` online, ≥3 cpufreq policies |
+| P1.3 | a UFS block device > 50 GB is enumerated |
+| P1.4 | the USB gadget is in state `configured` (the host accepted it) |
+| P1.5 | ≥1 thermal zone reads 10–100 °C |
+| P1.6 | `/dev/zram0` is active swap |
+| T1 (target, not a gate) | idle `MemTotal − MemAvailable` < 350 MiB, **measured** 60 s after boot |
+
+Also record: `h3-bench storage` (UFS sequential and random read) and `h3-bench thermal 300`.
+
+## Phase 2: Hardware initialization
+
+| Gate | Criterion |
+|---|---|
+| P2.1 | `H3_PHASE=2` kernel: `power_supply` shows a Battery with capacity and temperature that track reality (compare with Android's reading taken just before) |
+| P2.2 | Persistent storage: an ext4/f2fs filesystem the user explicitly approved (see INSTALL.md §6) mounts at `/data` and survives a reboot |
+| P2.3 | Wi-Fi: modem firmware loads (`remoteproc` state `running`) and `wlan0` scans. Needs `rmtfs` and `tqftpserv` packages (to be written). |
+| P2.4 | Touch input events visible in `evtest` |
+| P2.5 | `h3-swap set 8 /data` works and leaves ≥ max(10%, 8 GiB) free |
+
+## Phase 3: GPU acceleration
+
+| Gate | Criterion |
+|---|---|
+| P3.1 | `H3_PHASE=3` kernel + extracted zap shader: `/dev/dri/renderD128` exists, `dmesg` shows the a6xx GPU initialized, no zap/GMU errors |
+| P3.2 | `vulkaninfo --summary` lists Turnip on Adreno 640 |
+| P3.3 | A Vulkan compute correctness test (ggml `test-backend-ops` for the Vulkan backend, or equivalent) passes, against the CPU reference |
+| P3.4 | Measured: FP32/FP16 matmul throughput, `maxMemoryAllocationSize`, heap sizes, recorded in a benchmark JSON |
+
+## Phase 4: Small LLM inference
+P4.1: a small quantized model (for example Qwen3-0.6B Q4) produces deterministic output matching a desktop reference with the same seed, on CPU and (if P3 passed) Vulkan. P4.2: tokens/s measured.
+
+## Phase 5: Image generation
+P5.1: `sd-cli` generates a 512×512 image with a small SD model on the device. P5.2: the output looks the same as a desktop run with the same seed, by perceptual comparison. Time and peak RSS recorded.
+
+## Phase 6: MiniMax-H3 validation
+P6.1: each component loads on its own (TE, DiT, VAE) and its peak RSS is recorded. P6.2: TE embeddings match a desktop run (cosine similarity > 0.99). P6.3: one DiT step at 256×256×5 completes, with its time measured.
+
+## Phase 7: Memory optimization
+P7.1: the full pipeline runs within the RAM variant's limits without the OOM killer: zram + `--params-backend` profiles measured on 12 GB (and on 8 GB/6 GB if devices are available). P7.2: peak RSS per stage and storage bytes read, recorded.
+
+## Phase 8: First video
+P8.1: `h3-generate -p "<prompt>" -W 256 -H 256 -f 5 -s 4` produces a playable `.webm` entirely on the phone, in airplane mode (no network). P8.2: the video is recognizably related to the prompt (side-by-side with a desktop run, same seed). P8.3: total time, per-stage time, peak RAM, peak temperature and battery drain recorded.
+
+## Phase 9: Performance
+Kernel trimming (only after it is shown to be unneeded), GPU offload of DiT/VAE, thermal tuning, then 320², 480p, 1 s/3 s/5 s, audio, Ref2V. Every claim needs a measurement.
+
+## Phase 10: Standalone product
+Offline web UI and REST API (`/api/generate`, `/api/status`, …) served by the device over USB or Wi-Fi, a job queue on top of h3-guard, and a ComfyUI workflow adapter that clearly lists unsupported nodes.

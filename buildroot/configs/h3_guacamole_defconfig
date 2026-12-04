@@ -1,0 +1,54 @@
+# H3 Linux, OnePlus 7 Pro (guacamole), Phase 1 root filesystem.
+# Buildroot 2026.02.3 (versions.lock). The kernel is built separately by
+# scripts/build-kernel.sh; its modules are merged in board/guacamole/post-build.sh.
+# Every symbol is checked against the pinned Buildroot tree by
+# scripts/check-br-defconfig.sh.
+
+# --- Target: Snapdragon 855 (1x A76 prime + 3x A76 + 4x A55 class cores) ---
+BR2_aarch64=y
+BR2_cortex_a76_a55=y
+
+# --- Toolchain: prebuilt Bootlin glibc (fast, reproducible CI builds) ------
+BR2_TOOLCHAIN_EXTERNAL=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN=y
+BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_STABLE=y
+
+# --- System ----------------------------------------------------------------
+BR2_TARGET_GENERIC_HOSTNAME="h3linux"
+BR2_TARGET_GENERIC_ISSUE="H3 Linux (Phase 1) - OnePlus 7 Pro"
+BR2_INIT_BUSYBOX=y
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV=y
+# Empty root password: the only login paths in Phase 1 are the framebuffer
+# console and telnet bound to the USB link-local address (cable only).
+BR2_TARGET_GENERIC_ROOT_PASSWD=""
+BR2_TARGET_GENERIC_GETTY_PORT="tty1"
+BR2_SYSTEM_DHCP=""
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_H3_PATH)/../rootfs/overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_H3_PATH)/board/guacamole/post-build.sh"
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_H3_PATH)/board/guacamole/busybox.fragment"
+
+# --- Packages ---------------------------------------------------------------
+BR2_PACKAGE_H3_GUARD=y
+BR2_PACKAGE_DROPBEAR=y
+BR2_PACKAGE_KMOD=y
+BR2_PACKAGE_KMOD_TOOLS=y
+# kmod needs zstd for the kernel's CONFIG_MODULE_COMPRESS_ZSTD modules.
+BR2_PACKAGE_ZSTD=y
+BR2_PACKAGE_E2FSPROGS=y
+BR2_PACKAGE_F2FS_TOOLS=y
+BR2_PACKAGE_UTIL_LINUX=y
+BR2_PACKAGE_UTIL_LINUX_ZRAMCTL=y
+BR2_PACKAGE_FIO=y
+BR2_PACKAGE_STRESS_NG=y
+BR2_PACKAGE_HTOP=y
+BR2_PACKAGE_EVTEST=y
+
+# --- Images -----------------------------------------------------------------
+# Phase 1 boots the whole rootfs as an initramfs (nothing is written to the
+# phone). rootfs.ext4 is produced for later phases.
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_CPIO_GZIP=y
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="768M"
+# BR2_TARGET_ROOTFS_TAR is not set

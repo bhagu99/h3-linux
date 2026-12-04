@@ -1,0 +1,8 @@
+config BR2_PACKAGE_H3_GUARD
+	bool "h3-guard"
+	help
+	  Thermal, memory and storage watchdog for H3 Linux inference
+	  jobs. Pauses (SIGSTOP), resumes (SIGCONT) or terminates the
+	  supervised process when temperature, available memory, PSI
+	  memory pressure or free storage cross configured limits.
+	  It never touches hardware thermal or battery protections.

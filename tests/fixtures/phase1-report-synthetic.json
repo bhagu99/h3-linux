@@ -1,0 +1,88 @@
+{
+ "schema": 1,
+ "_note": "SYNTHETIC test fixture for tests/phase1-acceptance.py. Not a device measurement.",
+ "meta": {
+  "timestamp": 0,
+  "uptime_s": 75.2,
+  "model": "OnePlus 7 Pro",
+  "compatible": "oneplus,guacamole oneplus,oneplus7 qcom,sm8150",
+  "kernel": "7.0.0-h3",
+  "cmdline": "console=tty0",
+  "h3_release": "H3_PHASE=1"
+ },
+ "cpu": {
+  "online": "0-7",
+  "policies": [
+   {
+    "policy": "policy0",
+    "cpus": "0 1 2 3",
+    "governor": "schedutil",
+    "cur_khz": 1,
+    "max_khz": 1,
+    "hw_max_khz": 1
+   },
+   {
+    "policy": "policy4",
+    "cpus": "4 5 6",
+    "governor": "schedutil",
+    "cur_khz": 1,
+    "max_khz": 1,
+    "hw_max_khz": 1
+   },
+   {
+    "policy": "policy7",
+    "cpus": "7",
+    "governor": "schedutil",
+    "cur_khz": 1,
+    "max_khz": 1,
+    "hw_max_khz": 1
+   }
+  ]
+ },
+ "memory": {
+  "measured": true,
+  "mem_total_kb": 11000000,
+  "mem_available_kb": 10700000,
+  "used_kb": 300000,
+  "swaps": "Filename Type Size Used Priority\n/dev/zram0 partition 5500000 0 100",
+  "zram_algorithm": "lzo [zstd]"
+ },
+ "thermal": {
+  "zones": [
+   {
+    "zone": "thermal_zone0",
+    "type": "cpu-0-0-usr",
+    "temp_mc": 38000
+   }
+  ],
+  "cooling_devices": []
+ },
+ "power_supply": [],
+ "gpu": {
+  "dri_nodes": [],
+  "drm_drivers": [],
+  "devfreq": [],
+  "kernel_log": "",
+  "vulkaninfo_summary": null
+ },
+ "storage": {
+  "block_devices": [
+   {
+    "name": "sda",
+    "size_bytes": 119000000000,
+    "model": "",
+    "vendor": ""
+   }
+  ],
+  "mounts": ""
+ },
+ "usb_gadget": {
+  "udc": "a600000.usb",
+  "state": "configured",
+  "function": "rndis.usb0"
+ },
+ "remoteproc": [],
+ "network": "",
+ "firmware_errors": "",
+ "guard": ""
+}

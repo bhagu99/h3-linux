@@ -1,0 +1,35 @@
+From: H3 Linux
+Subject: [PATCH] arm64: dts: qcom: sm8150-oneplus-guacamole: enable PM8150B fuel gauge
+
+Read-only battery monitoring. The charger node stays disabled.
+UNVERIFIED on hardware.
+---
+diff --git a/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts b/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts
+index bf4b540..ede5a37 100644
+--- a/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts
++++ b/arch/arm64/boot/dts/qcom/sm8150-oneplus-guacamole.dts
+@@ -67,4 +67,22 @@ touchscreen@48 {
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&tp_irq_active &tp_rst_active &tp_1v8_active>;
+ 	};
+-};
+\ No newline at end of file
++};
++/*
++ * H3 Linux: read-only battery monitoring through the PM8150B fuel gauge.
++ * The PM8150B charger node is deliberately left disabled: charging stays
++ * under the bootloader-configured PMIC defaults. Only the design capacity
++ * is given (OnePlus 7 Pro: 4000 mAh); no voltage limits are set because
++ * they are not verified for this cell. UNVERIFIED on hardware.
++ */
++/ {
++	battery: battery {
++		compatible = "simple-battery";
++		charge-full-design-microamp-hours = <4000000>;
++	};
++};
++
++&pm8150b_fg {
++	status = "okay";
++	monitored-battery = <&battery>;
++};

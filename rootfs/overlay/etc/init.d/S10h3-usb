@@ -1,0 +1,67 @@
+#!/bin/sh
+# USB networking via configfs gadget (RNDIS or NCM) + DHCP for the host.
+. /etc/h3/h3.conf
+G=/sys/kernel/config/usb_gadget/h3
+FN="${USB_FUNCTION:-rndis}"
+
+start() {
+	[ -d /sys/kernel/config/usb_gadget ] || { echo "usb: no configfs gadget support"; return 1; }
+	udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+	[ -n "$udc" ] || { echo "usb: no UDC (is usb_1_dwc3 probed?)"; return 1; }
+	[ -d "$G" ] && return 0
+
+	mkdir -p "$G/strings/0x409" "$G/configs/c.1/strings/0x409"
+	echo 0x1d6b > "$G/idVendor"     # Linux Foundation
+	echo 0x0104 > "$G/idProduct"    # Multifunction Composite Gadget
+	echo 0x0200 > "$G/bcdUSB"
+	echo "H3 Linux" > "$G/strings/0x409/manufacturer"
+	echo "OnePlus 7 Pro (H3 Linux)" > "$G/strings/0x409/product"
+	echo "h3linux" > "$G/strings/0x409/serialnumber"
+	echo "$FN" > "$G/configs/c.1/strings/0x409/configuration"
+	echo 500 > "$G/configs/c.1/MaxPower"
+
+	mkdir -p "$G/functions/$FN.usb0" || { echo "usb: function $FN unavailable"; return 1; }
+	# Microsoft OS descriptors: lets Windows bind its in-box driver.
+	echo 1 > "$G/os_desc/use"
+	echo 0xcd > "$G/os_desc/b_vendor_code"
+	echo MSFT100 > "$G/os_desc/qw_sign"
+	if [ "$FN" = rndis ]; then
+		echo RNDIS > "$G/functions/$FN.usb0/os_desc/interface.rndis/compatible_id"
+		echo 5162001 > "$G/functions/$FN.usb0/os_desc/interface.rndis/sub_compatible_id"
+	else
+		echo WINNCM > "$G/functions/$FN.usb0/os_desc/interface.ncm/compatible_id" 2>/dev/null
+	fi
+	ln -s "$G/functions/$FN.usb0" "$G/configs/c.1/"
+	ln -s "$G/configs/c.1" "$G/os_desc/"
+	echo "$udc" > "$G/UDC" || { echo "usb: cannot bind $udc"; return 1; }
+
+	ifname=$(cat "$G/functions/$FN.usb0/ifname")
+	ip addr add "$USB_IP/24" dev "$ifname"
+	ip link set "$ifname" up
+	cat > /run/h3/udhcpd.conf <<-EOF
+	start $USB_HOST_IP
+	end $USB_HOST_IP
+	max_leases 1
+	interface $ifname
+	lease_file /run/h3/udhcpd.leases
+	option subnet 255.255.255.0
+	EOF
+	touch /run/h3/udhcpd.leases
+	udhcpd -S /run/h3/udhcpd.conf
+	echo "usb: $FN on $ifname, device $USB_IP, host $USB_HOST_IP"
+}
+
+stop() {
+	killall udhcpd 2>/dev/null
+	[ -d "$G" ] || return 0
+	echo "" > "$G/UDC" 2>/dev/null
+	rm -f "$G/os_desc/c.1" "$G/configs/c.1/$FN.usb0"
+	rmdir "$G/configs/c.1/strings/0x409" "$G/configs/c.1" "$G/functions/$FN.usb0" \
+		"$G/strings/0x409" "$G" 2>/dev/null
+}
+
+case "$1" in
+start) start ;;
+stop) stop ;;
+restart) stop; start ;;
+esac

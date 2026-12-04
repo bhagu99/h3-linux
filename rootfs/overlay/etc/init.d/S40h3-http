@@ -1,0 +1,16 @@
+#!/bin/sh
+# Read-only report endpoint on the USB link only: serves /run/h3 (tmpfs) at
+# http://172.16.42.1:8080/ so the host can fetch idle-report.json,
+# sensors.json, dmesg-boot.txt and bench results with curl.
+# Groundwork for the Phase 10 web UI; never bound to Wi-Fi.
+. /etc/h3/h3.conf
+case "$1" in
+start)
+	start-stop-daemon -S -q -b -m -p /run/h3/httpd.pid -x /usr/sbin/httpd -- \
+		-f -p "${USB_IP}:8080" -h /run/h3
+	;;
+stop)
+	start-stop-daemon -K -q -p /run/h3/httpd.pid
+	;;
+esac
+exit 0

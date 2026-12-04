@@ -1,0 +1,9 @@
+/build/
+/out/
+/dl/
+/models/
+/backup/
+/firmware/
+*.img
+*.o
+__pycache__/

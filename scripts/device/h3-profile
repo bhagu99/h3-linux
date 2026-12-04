@@ -1,0 +1,90 @@
+#!/bin/sh
+# h3-profile: apply or show an H3 performance profile (eco|balanced|performance).
+#
+#   h3-profile set <name>   apply /etc/h3/profiles/<name>.conf
+#   h3-profile status       show governors and frequency limits
+#
+# Only cpufreq/devfreq *policy* knobs are written (governor, scaling max).
+# Thermal zones, trip points, cooling devices, LMH and charger settings are
+# never touched, so kernel and hardware throttling always stay active.
+set -eu
+PROFILES=/etc/h3/profiles
+
+# Highest available frequency <= pct% of max. Falls back to the raw value
+# when the driver does not list available frequencies.
+pick_freq() { # pick_freq <max> <pct> <available-list>
+	target=$(( $1 * $2 / 100 ))
+	best=""
+	for f in $3; do
+		[ "$f" -le "$target" ] && { [ -z "$best" ] || [ "$f" -gt "$best" ]; } && best=$f
+	done
+	echo "${best:-$target}"
+}
+
+has_word() { # has_word <word> <list>
+	for w in $2; do [ "$w" = "$1" ] && return 0; done
+	return 1
+}
+
+apply_cpu() {
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+		avail_gov=$(cat "$p/scaling_available_governors" 2>/dev/null || true)
+		if has_word "$CPU_GOVERNOR" "$avail_gov"; then
+			echo "$CPU_GOVERNOR" > "$p/scaling_governor"
+		else
+			echo "h3-profile: $(basename "$p"): governor $CPU_GOVERNOR unavailable ($avail_gov)" >&2
+		fi
+		max=$(cat "$p/cpuinfo_max_freq")
+		freqs=$(cat "$p/scaling_available_frequencies" 2>/dev/null || true)
+		echo "$(pick_freq "$max" "$CPU_MAX_PCT" "$freqs")" > "$p/scaling_max_freq"
+	done
+}
+
+apply_gpu() {
+	for d in /sys/class/devfreq/*; do
+		[ -d "$d" ] || continue
+		case "$(basename "$d")" in *gpu*) ;; *) continue ;; esac
+		avail_gov=$(cat "$d/available_governors" 2>/dev/null || true)
+		if has_word "$GPU_GOVERNOR" "$avail_gov"; then
+			echo "$GPU_GOVERNOR" > "$d/governor"
+		fi
+		freqs=$(cat "$d/available_frequencies" 2>/dev/null || true)
+		max=0
+		for f in $freqs; do [ "$f" -gt "$max" ] && max=$f; done
+		[ "$max" -gt 0 ] && echo "$(pick_freq "$max" "$GPU_MAX_PCT" "$freqs")" > "$d/max_freq"
+	done
+}
+
+status() {
+	echo "profile: $(cat /run/h3/profile 2>/dev/null || echo none)"
+	for p in /sys/devices/system/cpu/cpufreq/policy*; do
+		[ -d "$p" ] || continue
+		echo "$(basename "$p") cpus=$(cat "$p/related_cpus") gov=$(cat "$p/scaling_governor")" \
+			"cur=$(cat "$p/scaling_cur_freq") max=$(cat "$p/scaling_max_freq")/$(cat "$p/cpuinfo_max_freq") kHz"
+	done
+	for d in /sys/class/devfreq/*; do
+		[ -d "$d" ] || continue
+		echo "devfreq $(basename "$d") gov=$(cat "$d/governor") cur=$(cat "$d/cur_freq") max=$(cat "$d/max_freq") Hz"
+	done
+	gpu_found=0
+	for d in /sys/class/devfreq/*gpu*; do [ -d "$d" ] && gpu_found=1; done
+	[ "$gpu_found" = 1 ] || echo "gpu: no devfreq device (GPU disabled before Phase 3)"
+}
+
+case "${1:-status}" in
+set)
+	name="${2:?usage: h3-profile set eco|balanced|performance}"
+	[ -f "$PROFILES/$name.conf" ] || { echo "h3-profile: unknown profile $name" >&2; exit 2; }
+	# shellcheck source=../../rootfs/overlay/etc/h3/profiles/balanced.conf
+	. "$PROFILES/$name.conf"
+	apply_cpu
+	apply_gpu
+	[ -n "${VM_SWAPPINESS:-}" ] && echo "$VM_SWAPPINESS" > /proc/sys/vm/swappiness
+	mkdir -p /run/h3
+	echo "$name" > /run/h3/profile
+	echo "h3-profile: $name applied"
+	;;
+status) status ;;
+*) echo "usage: h3-profile set <eco|balanced|performance> | status" >&2; exit 2 ;;
+esac

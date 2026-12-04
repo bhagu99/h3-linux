@@ -1,0 +1,19 @@
+#!/bin/sh
+# Early setup: runtime dirs, configfs, boot timing.
+case "$1" in
+start)
+	mkdir -p /run/h3
+	awk '{print $1}' /proc/uptime > /run/h3/rcS-start-uptime
+	grep -q " /sys/kernel/config " /proc/mounts || \
+		mount -t configfs configfs /sys/kernel/config 2>/dev/null
+	# THP: madvise only (kernel.config sets the same default).
+	[ -w /sys/kernel/mm/transparent_hugepage/enabled ] && \
+		echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
+	# Load modules for hardware present in the device tree (mdev does not
+	# coldplug modaliases by itself).
+	find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | \
+		xargs -r modprobe -qab 2>/dev/null
+	;;
+stop) ;;
+esac
+exit 0

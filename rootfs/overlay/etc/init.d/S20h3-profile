@@ -1,0 +1,18 @@
+#!/bin/sh
+# Apply the boot performance profile and start the h3-guard sensor monitor.
+. /etc/h3/h3.conf
+
+case "$1" in
+start)
+	h3-profile set "${H3_PROFILE:-balanced}"
+	# Monitor mode only records sensor state to tmpfs (no storage writes);
+	# jobs get their own supervising h3-guard instance.
+	start-stop-daemon -S -q -b -m -p /run/h3/guard-monitor.pid -x /usr/bin/h3-guard -- \
+		--monitor -c "/etc/h3/profiles/${H3_PROFILE:-balanced}.conf" \
+		-s interval_ms=5000 -S /run/h3/sensors.json
+	;;
+stop)
+	start-stop-daemon -K -q -p /run/h3/guard-monitor.pid
+	;;
+esac
+exit 0

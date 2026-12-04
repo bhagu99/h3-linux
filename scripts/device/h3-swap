@@ -1,0 +1,78 @@
+#!/bin/sh
+# h3-swap: storage-backed swap profiles.
+#
+#   h3-swap status
+#   h3-swap set <disabled|auto|8|16|32|64> <dir>
+#
+# The swap file lives at <dir>/h3.swap on an ext4 or f2fs filesystem. It gets
+# priority 10, below zram (100), so it only takes overflow. Swap on UFS is
+# NOT GPU memory and is orders of magnitude slower than RAM: it exists so a
+# job can finish instead of being OOM-killed, not to make it fast.
+#
+# Safety: refuses to leave less than max(10% of the filesystem, 8 GiB) free,
+# refuses RAM-backed filesystems, and never touches any other file.
+set -eu
+FILE_NAME=h3.swap
+PRIO=10
+
+die() { echo "h3-swap: $*" >&2; exit 1; }
+
+auto_gib() {
+	mem_gib=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1048576 ))
+	# Starting points, to be replaced by measured values (docs/MEMORY.md).
+	if [ "$mem_gib" -le 8 ]; then echo 16; else echo 8; fi
+}
+
+off() { # off <file>
+	if grep -q "^$1 " /proc/swaps; then swapoff "$1"; fi
+	rm -f "$1"
+}
+
+status() {
+	cat /proc/swaps
+	awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/' /proc/meminfo
+}
+
+set_profile() {
+	prof="$1" dir="${2:-}"
+	[ -n "$dir" ] || die "a target directory on persistent storage is required"
+	[ -d "$dir" ] || die "$dir does not exist"
+	file="$dir/$FILE_NAME"
+	if [ "$prof" = disabled ]; then off "$file"; echo "h3-swap: disabled"; return; fi
+	[ "$prof" = auto ] && prof=$(auto_gib)
+	case "$prof" in 8|16|32|64) ;; *) die "profile must be disabled, auto, 8, 16, 32 or 64" ;; esac
+
+	# Longest mount point that prefixes the directory (BusyBox df has no -T).
+	real=$(cd "$dir" && pwd -P)
+	fstype=$(awk -v d="$real/" '
+		{ m = ($2 == "/") ? "/" : $2 "/" }
+		index(d, m) == 1 && length(m) > len { len = length(m); t = $3 }
+		END { print t }' /proc/mounts)
+	case "$fstype" in
+		ext4|f2fs) ;;
+		*) die "$dir is on '$fstype'; swap files need ext4 or f2fs on storage" ;;
+	esac
+
+	off "$file"
+	want_kb=$((prof * 1048576))
+	total_kb=$(df -k "$dir" | awk 'NR==2 {print $2}')
+	avail_kb=$(df -k "$dir" | awk 'NR==2 {print $4}')
+	reserve_kb=$((total_kb / 10))
+	[ "$reserve_kb" -lt 8388608 ] && reserve_kb=8388608
+	[ $((avail_kb - want_kb)) -ge "$reserve_kb" ] || \
+		die "not enough space: need ${prof} GiB + $((reserve_kb / 1048576)) GiB reserve, have $((avail_kb / 1048576)) GiB"
+
+	# fallocate gives an unfragmented, fully allocated file without writing
+	# data (no UFS wear). On f2fs the kernel pins it at swapon time.
+	fallocate -l "${prof}G" "$file"
+	chmod 600 "$file"
+	mkswap "$file" >/dev/null
+	swapon -p "$PRIO" "$file"
+	echo "h3-swap: ${prof} GiB at $file (priority $PRIO)"
+}
+
+case "${1:-status}" in
+status) status ;;
+set) shift; set_profile "$@" ;;
+*) echo "usage: h3-swap status | set <disabled|auto|8|16|32|64> <dir>" >&2; exit 2 ;;
+esac
