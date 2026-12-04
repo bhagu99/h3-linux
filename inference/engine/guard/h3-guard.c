@@ -106,6 +106,15 @@ static void path_join(char *out, size_t n, const char *fmt, ...)
 	va_end(ap);
 }
 
+/* "<dir>/<name>/<leaf>" into out. Returns -1 if it would not fit, so a
+ * truncated path is never opened in place of the intended file. */
+static int entry_path(char *out, size_t n, const char *dir, const char *name,
+		      const char *leaf)
+{
+	int r = snprintf(out, n, "%s/%s/%s", dir, name, leaf);
+	return (r < 0 || (size_t)r >= n) ? -1 : 0;
+}
+
 static int read_str(const char *path, char *buf, size_t n)
 {
 	FILE *f = fopen(path, "r");
@@ -158,13 +167,13 @@ static void sample_thermal(const struct limits *l, struct sample *s)
 	while ((e = readdir(d))) {
 		if (strncmp(e->d_name, "thermal_zone", 12))
 			continue;
-		snprintf(p, sizeof(p), "%s/%s/type", dir, e->d_name);
-		if (read_str(p, type, sizeof(type)))
+		if (entry_path(p, sizeof(p), dir, e->d_name, "type") ||
+		    read_str(p, type, sizeof(type)))
 			continue;
 		if (!zone_selected(l, type))
 			continue;
-		snprintf(p, sizeof(p), "%s/%s/temp", dir, e->d_name);
-		if (read_long(p, &t))
+		if (entry_path(p, sizeof(p), dir, e->d_name, "temp") ||
+		    read_long(p, &t))
 			continue;
 		/* Ignore sensors reporting nonsense (unpowered, error codes). */
 		if (t < -40000 || t > 200000)
@@ -223,15 +232,15 @@ static void sample_battery(struct sample *s)
 	while ((e = readdir(d))) {
 		if (e->d_name[0] == '.')
 			continue;
-		snprintf(p, sizeof(p), "%s/%s/type", dir, e->d_name);
-		if (read_str(p, type, sizeof(type)) || strcmp(type, "Battery"))
+		if (entry_path(p, sizeof(p), dir, e->d_name, "type") ||
+		    read_str(p, type, sizeof(type)) || strcmp(type, "Battery"))
 			continue;
-		snprintf(p, sizeof(p), "%s/%s/capacity", dir, e->d_name);
-		read_long(p, &s->battery_pct);
-		snprintf(p, sizeof(p), "%s/%s/temp", dir, e->d_name);
-		read_long(p, &s->battery_temp_dc);
-		snprintf(p, sizeof(p), "%s/%s/status", dir, e->d_name);
-		read_str(p, s->battery_status, sizeof(s->battery_status));
+		if (!entry_path(p, sizeof(p), dir, e->d_name, "capacity"))
+			read_long(p, &s->battery_pct);
+		if (!entry_path(p, sizeof(p), dir, e->d_name, "temp"))
+			read_long(p, &s->battery_temp_dc);
+		if (!entry_path(p, sizeof(p), dir, e->d_name, "status"))
+			read_str(p, s->battery_status, sizeof(s->battery_status));
 		break;
 	}
 	closedir(d);
