@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Build the H3 Linux kernel, device tree and modules for the OnePlus 7 Pro.
+# Build the H3 Linux kernel, device tree and modules for H3_DEVICE
+# (device/<device>/device.conf pins the tree; default oneplus-guacamole).
 #
-#   scripts/build-kernel.sh            # Phase 1: pinned tree, no device patches
-#   H3_PHASE=3 scripts/build-kernel.sh # also apply phase 2 and 3 DTS patches
+#   scripts/build-kernel.sh                          # Phase 1 patches only
+#   H3_PHASE=3 scripts/build-kernel.sh               # also phase 2 and 3 patches
+#   H3_DEVICE=oneplus-fajita scripts/build-kernel.sh # OnePlus 6T
 #
 # Outputs (in $H3_OUT/kernel):
-#   Image.gz, Image.gz-dtb, sm8150-oneplus-guacamole.dtb, modules.tar.gz,
+#   Image.gz, Image.gz-dtb, <soc>-oneplus-<codename>.dtb, modules.tar.gz,
 #   kernel.config, kernel.release, kernel-manifest.json
 #
 # Host requirements: git clang lld llvm (version from versions.lock) make
@@ -88,17 +90,17 @@ rm -f "$MODSTAGE"/lib/modules/*/build "$MODSTAGE"/lib/modules/*/source
 tar --sort=name --owner=0 --group=0 --numeric-owner \
 	--mtime="@$(commit_epoch "$SRC")" -C "$MODSTAGE" -czf "$OUT/modules.tar.gz" lib
 
-python3 - "$OUT" "$KERNEL_TAG" "$KERNEL_COMMIT" "$H3_PHASE" "${applied[@]}" <<'EOF'
+python3 - "$OUT" "$H3_DEVICE" "$KERNEL_TAG" "$KERNEL_COMMIT" "$H3_PHASE" "${applied[@]}" <<'EOF'
 import hashlib, json, os, sys
-out, tag, commit, phase, *patches = sys.argv[1:]
+out, device, tag, commit, phase, *patches = sys.argv[1:]
 files = {}
 for name in sorted(os.listdir(out)):
     p = os.path.join(out, name)
     if os.path.isfile(p) and name != "kernel-manifest.json":
         files[name] = {"size": os.path.getsize(p),
                        "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()}
-json.dump({"kernel_tag": tag, "kernel_commit": commit, "h3_phase": int(phase),
+json.dump({"device": device, "kernel_tag": tag, "kernel_commit": commit, "h3_phase": int(phase),
            "patches": patches, "release": open(os.path.join(out, "kernel.release")).read().strip(),
            "files": files}, open(os.path.join(out, "kernel-manifest.json"), "w"), indent=2)
 EOF
-log "kernel $(cat "$OUT/kernel.release") built; artifacts in $OUT"
+log "kernel $(cat "$OUT/kernel.release") built for $DEVICE_NAME; artifacts in $OUT"

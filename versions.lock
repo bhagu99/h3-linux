@@ -4,19 +4,13 @@
 # tests for every phase that the pin touches (see docs/PHASES.md).
 
 # --- Kernel ---------------------------------------------------------------
-# postmarketOS SoC tree for SM8150. This is the tree postmarketOS ships for
-# the OnePlus 7 Pro (pmaports device/testing/linux-postmarketos-qcom-sm8150).
-KERNEL_GIT="https://gitlab.postmarketos.org/soc/qualcomm-sm8150/linux.git"
-KERNEL_TAG="v7.0.0-sm8150"
-# Commit that the annotated tag above points to (verified after clone).
-KERNEL_COMMIT="8e126dbc4044ef2cec3ebe5754ddb05faa554af6"
+# The kernel tree, tag, commit and baseline config are per device:
+# device/<device>/device.conf (KERNEL_GIT, KERNEL_TAG, KERNEL_COMMIT,
+# PMAPORTS_KCONFIG_PATH, PMAPORTS_KCONFIG_SHA512).
 
-# Known-good postmarketOS kernel config for that tree, used as the baseline.
+# postmarketOS pmaports, source of every device's baseline kernel config.
 PMAPORTS_GIT="https://gitlab.postmarketos.org/postmarketOS/pmaports.git"
 PMAPORTS_COMMIT="dd4a1bc332238f318b2d100899352c5b28c3396d"
-PMAPORTS_KCONFIG_PATH="device/testing/linux-postmarketos-qcom-sm8150/config-postmarketos-qcom-sm8150.aarch64"
-# sha512 as recorded in that commit's APKBUILD.
-PMAPORTS_KCONFIG_SHA512="3c2f9f6b2816935768e025da8b2013ae3092841b7d0b4679d7a87b5944f97687a6e1e9716cb2959d1563354eb08d032e5d2f44483ad526d6bc7cfdcfdc86bc37"
 
 # LLVM major version used for the kernel (postmarketOS builds with LLVM=1).
 KERNEL_LLVM_SUFFIX="-18"

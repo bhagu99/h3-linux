@@ -1,16 +1,17 @@
 # Development phases and acceptance criteria
 
 A phase is **accepted** only when its criteria are met by measurements from a
-real OnePlus 7 Pro, with the evidence (report files) attached to the PR or
+real phone of the device it is claimed for (OnePlus 6T and OnePlus 7 Pro are
+accepted separately), with the evidence (report files) attached to the PR or
 release. A phase is never marked done from an assumed result.
 
 Status key: **built** = the code exists and CI builds it · **unverified** = not yet run on hardware · **accepted** = criteria met with evidence.
 
 | Phase | Status |
 |---|---|
-| 1 Linux boot | built, **unverified** |
-| 2 Hardware init | patch for battery monitoring written (unverified); storage decision pending |
-| 3 GPU | DTS patch, Mesa Turnip Buildroot patch, firmware extraction written (unverified) |
+| 1 Linux boot | built for both devices, **unverified** |
+| 2 Hardware init | 7 Pro: battery monitoring patch written (unverified). 6T: battery enabled by the upstream DTS (unverified). Storage decision pending on both. |
+| 3 GPU | 7 Pro: DTS patch. 6T: GPU already enabled upstream. Both: Mesa Turnip Buildroot patch, firmware extraction written (unverified) |
 | 4 Small LLM on CPU | engine package builds in CI (`build-inference.yml`); no device run |
 | 5 Image generation | not started |
 | 6 H3 validation | not started |
@@ -23,18 +24,19 @@ Status key: **built** = the code exists and CI builds it · **unverified** = not
 
 ## Phase 1: Linux boot
 
-Deliverables: `boot.img` (kernel `v7.0.0-sm8150` + `-h3` fragment, appended DTB, Buildroot initramfs), USB networking, telnet debug shell, `h3-diag`, `h3-bench`, `h3-guard` sensor monitor, zram.
+Deliverables per device: `boot.img` (the device's pinned kernel + `-h3` fragment, appended DTB, Buildroot initramfs), USB networking, telnet debug shell, `h3-diag`, `h3-bench`, `h3-guard` sensor monitor, zram.
 
 Procedure: `scripts/temporary-boot.sh`, wait 60 s, then `scripts/collect-report.sh`.
 
 | Gate | Criterion (checked by `tests/phase1-acceptance.py`) |
 |---|---|
-| P1.1 | `/proc/device-tree/model` = "OnePlus 7 Pro" and the kernel release contains `-h3` |
-| P1.2 | CPUs `0-7` online, ≥3 cpufreq policies |
+| P1.1 | `/proc/device-tree/model` is a supported device (`DEVICE_DT_MODEL` in `device/*/device.conf`: "OnePlus 6T", "OnePlus 7 Pro") and the kernel release contains `-h3` |
+| P1.2 | CPUs `0-7` online, at least the device's cpufreq policies (`DEVICE_CPUFREQ_POLICIES`: 6T 2, 7 Pro 3) |
 | P1.3 | a UFS block device > 50 GB is enumerated |
 | P1.4 | the USB gadget is in state `configured` (the host accepted it) |
 | P1.5 | ≥1 thermal zone reads 10–100 °C |
 | P1.6 | `/dev/zram0` is active swap |
+| P1.7 | OnePlus 6T only (`DEVICE_BATTERY_IN_PHASE1="true"`): a `Battery` power supply reports its capacity |
 | T1 (target, not a gate) | idle `MemTotal − MemAvailable` < 350 MiB, **measured** 60 s after boot |
 
 Also record: `h3-bench storage` (UFS sequential and random read) and `h3-bench thermal 300`.

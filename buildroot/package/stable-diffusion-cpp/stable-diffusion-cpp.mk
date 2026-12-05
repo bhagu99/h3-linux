@@ -16,7 +16,8 @@ STABLE_DIFFUSION_CPP_LICENSE_FILES = LICENSE
 STABLE_DIFFUSION_CPP_SUPPORTS_IN_SOURCE_BUILD = NO
 
 # Offline device: no TLS/download support. NEON/dotprod/fp16 come from the
-# Buildroot toolchain wrapper (BR2_cortex_a76_a55 => -mcpu=cortex-a76.cortex-a55),
+# Buildroot toolchain wrapper (the per-device CPU type, e.g. BR2_cortex_a76_a55
+# => -mcpu=cortex-a76.cortex-a55, BR2_cortex_a75_a55 for the OnePlus 6T),
 # so ggml's native CPU detection is disabled.
 STABLE_DIFFUSION_CPP_CONF_OPTS = \
 	-DSD_BUILD_EXAMPLES=ON \

@@ -1,0 +1,11 @@
+# Kernel patches, applied in order by scripts/build-kernel.sh.
+# Format: <minimum H3_PHASE> <patch file>
+#
+# 0001 and 0002 are copied unmodified from postmarketOS pmaports
+# @ dd4a1bc332238f318b2d100899352c5b28c3396d
+# (device/community/linux-postmarketos-qcom-sdm845/, sha512 as in its
+# APKBUILD), so the kernel is built exactly as postmarketOS builds it.
+# No H3 device-tree patches: the 6T DTS already enables the GPU, the
+# display, the fuel gauge and the charger.
+1 0001-pmos-libbpf-fix-uaf-in-strset-add-str.patch
+1 0002-pmos-arm64-ftrace-enable-dynamic-ftrace.patch

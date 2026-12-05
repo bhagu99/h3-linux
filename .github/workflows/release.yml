@@ -35,23 +35,38 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: h3-os-phase1
-          path: release
+          pattern: h3-os-*-phase1
+          path: dl
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: h3-inference-cpu
-          path: release
+          pattern: h3-inference-*-cpu
+          path: dl
 
-      - name: Recovery tools and docs
+      # One artifact directory per device and kind; prefix every file with
+      # its device so the OnePlus 7 Pro and OnePlus 6T files cannot be mixed up.
+      - name: Release files, recovery tools and docs
         run: |
+          mkdir -p release
+          for d in dl/*/; do
+            a="$(basename "$d")"
+            case "$a" in
+              h3-os-*-phase1)       dev="${a#h3-os-}"; dev="${dev%-phase1}" ;;
+              h3-inference-*-cpu)   dev="${a#h3-inference-}"; dev="${dev%-cpu}" ;;
+              *) echo "unexpected artifact $a"; exit 1 ;;
+            esac
+            for f in "$d"*; do
+              n="$(basename "$f")"
+              [ "$n" = SHA256SUMS ] && continue
+              cp "$f" "release/$dev-$n"
+            done
+          done
           zip -r release/recovery-tools.zip \
             scripts/lib.sh scripts/temporary-boot.sh scripts/restore-device.sh \
             scripts/extract-firmware.sh scripts/collect-report.sh tests/phase1-acceptance.py \
-            versions.lock device/oneplus-guacamole/bootimg.conf \
-            device/oneplus-guacamole/firmware-manifest.json docs/INSTALL.md
+            versions.lock device/*/device.conf device/*/bootimg.conf \
+            device/*/firmware-manifest.json docs/INSTALL.md
           cp docs/INSTALL.md release/INSTALL.md
-          rm -f release/SHA256SUMS
           (cd release && sha256sum -- * > SHA256SUMS)
           cat release/SHA256SUMS
 

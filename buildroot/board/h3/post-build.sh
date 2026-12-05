@@ -2,6 +2,7 @@
 # Buildroot post-build hook. $1 = TARGET_DIR.
 # Environment (set by scripts/build-rootfs.sh):
 #   H3_ROOT              repository root
+#   H3_DEVICE, H3_DEVICE_DIR  target device (device/<device>/)
 #   H3_KERNEL_MODULES    path to out/kernel/modules.tar.gz (optional)
 #   H3_KERNEL_RELEASE    kernel release string (optional)
 #   H3_FIRMWARE_DIR      user-extracted device firmware (optional, LOCAL ONLY:
@@ -40,8 +41,13 @@ if [ -n "${H3_AUTHORIZED_KEYS:-}" ]; then
 fi
 
 # Build identification, read by h3-diag.
+: "${H3_DEVICE_DIR:?H3_DEVICE_DIR not set (run scripts/build-rootfs.sh)}"
+# shellcheck source=../../../versions.lock
 . "$H3_ROOT/versions.lock"
+# shellcheck source=../../../device/oneplus-guacamole/device.conf
+. "$H3_DEVICE_DIR/device.conf"
 {
+	echo "H3_DEVICE=${H3_DEVICE:-unknown}"
 	echo "H3_PHASE=${H3_PHASE:-1}"
 	echo "H3_GIT_REV=$(git -C "$H3_ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 	echo "KERNEL_TAG=$KERNEL_TAG"

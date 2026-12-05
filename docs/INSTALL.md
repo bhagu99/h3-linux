@@ -1,4 +1,4 @@
-# Installing, testing and recovering: OnePlus 7 Pro (guacamole)
+# Installing, testing and recovering: OnePlus 6T and OnePlus 7 Pro
 
 > **Phase 1 status: experimental and unverified on hardware.** The supported
 > path is a *temporary* RAM boot that changes nothing on the phone. Permanent
@@ -7,24 +7,34 @@
 ## 1. What can go wrong, and what cannot
 
 * **Unlocking the bootloader erases all user data** on the phone. Back up first.
-* A temporary boot (`fastboot boot`) writes **nothing** to the phone. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s**. The phone reboots into whatever was installed before.
+* A temporary boot (`fastboot boot`) writes **nothing** to the phone. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s** (a forced restart needs a working Power button). The phone reboots into whatever was installed before.
 * H3 Linux never writes to modem, persist, EFS, calibration, `xbl`, `abl` or any other firmware partition.
-* Phase 1 has **no battery reading**, and the Linux charger driver is not used (charging stays under the bootloader's PMIC setup). Don't leave it running unattended, and keep sessions short.
+* Battery and charging differ per device:
+  * **OnePlus 6T:** the battery level is read from the fuel gauge (Phase 1 gate P1.7). The upstream Linux charger driver manages charging with the device tree's limits (1.8 A, 4.4 V); dash charging is not supported, so charging is slow.
+  * **OnePlus 7 Pro:** Phase 1 has **no battery reading**, and the Linux charger driver is not used (charging stays under the bootloader's PMIC setup).
+  * Either way: don't leave it running unattended, and keep sessions short.
 
 ## 2. Requirements
 
-* OnePlus 7 Pro (codename **guacamole**), e.g. GM1910/GM1911/GM1913/GM1917. The T-Mobile GM1915 also needs a carrier unlock token. The **OnePlus 7 Pro 5G** is a different device. The OnePlus 7 (guacamoleb) and 7T (hotdogb) use different device trees. **Do not use this image on any of those.**
+* One of these phones, and the image built for it (`H3_DEVICE`, recorded in `boot.img.json`):
+
+  | Phone | `H3_DEVICE` | Notes |
+  |---|---|---|
+  | **OnePlus 6T** (codename **fajita**), including the **McLaren Edition** | `oneplus-fajita` | If your 6T was sold by T-Mobile, unlocking also needs an unlock token from OnePlus. The OnePlus 6 (enchilada) is a different device. |
+  | **OnePlus 7 Pro** (codename **guacamole**), e.g. GM1910/GM1911/GM1913/GM1917 | `oneplus-guacamole` | The T-Mobile GM1915 also needs a carrier unlock token. The OnePlus 7 Pro 5G, the OnePlus 7 (guacamoleb) and the 7T (hotdogb) are different devices. |
+
+  **Never boot an image on a phone it was not built for.** `scripts/temporary-boot.sh` shows the image's target and asks you to confirm.
 * A computer with Android platform-tools (`adb`, `fastboot`). On Windows, install the Google USB driver if `fastboot devices` shows nothing.
 * A USB-C data cable.
 * To run the helper scripts: bash, curl and Python 3. On Windows, run them from **Git Bash** with `adb`/`fastboot` on `PATH`; the scripts use `python` when `python3` is only the Microsoft Store stub.
 
-Check the device from Android: *Settings → About phone* shows "OnePlus 7 Pro", or `adb shell getprop ro.product.device` prints `guacamole` (or `OnePlus7Pro`, depending on the firmware).
+Check the device from Android: *Settings → About phone* shows the model, and `adb shell getprop ro.product.device` prints the codename (`fajita` / `guacamole`) or a product name such as `OnePlus6T` / `OnePlus7Pro`, depending on the firmware.
 
 ## 3. Back up
 
 1. Back up photos and files. Unlocking wipes them.
 2. Optional, needs root (Magisk): `scripts/restore-device.sh backup` dumps `boot`, `dtbo` and `vbmeta` for both slots into `./backup/`, with checksums. It only reads; nothing is written to the phone.
-3. Note the firmware version you are running. OxygenOS full OTA packages and the LineageOS images for guacamole let you reinstall Android later.
+3. Note the firmware version you are running. OxygenOS full OTA packages and the LineageOS images for your device let you reinstall Android later.
 
 ## 4. Unlock the bootloader (one time, wipes data)
 
@@ -36,15 +46,23 @@ Check the device from Android: *Settings → About phone* shows "OnePlus 7 Pro",
 
 ## 5. Phase 1: temporary boot
 
-1. Get `boot.img` from the `h3-os-phase1` CI artifact or a pre-release, check it against `SHA256SUMS`, and put it at `out/boot.img` together with `boot.img.json`. Or build it yourself (README, "Building").
-2. Phone into fastboot mode: power off, then hold **Volume Up + Volume Down + Power**.
-3. `scripts/temporary-boot.sh`. It checks the image, shows the device's product, slot and unlock state, then asks you to type `boot`.
-4. The screen may stay on the boot splash. Within ~30–60 s a USB network adapter (RNDIS) appears on the computer, and the computer gets `172.16.42.2` by DHCP.
+1. Get `boot.img` and `boot.img.json` for your phone: the `h3-os-oneplus-fajita-phase1` (6T) or `h3-os-oneplus-guacamole-phase1` (7 Pro) CI artifact, or the device-prefixed files of a pre-release. Check them against `SHA256SUMS` and keep the two files together. Or build them yourself (README, "Building").
+2. Phone into fastboot mode, with Android running and USB debugging on: `adb reboot bootloader`. Or with the keys, from power off:
+   * **OnePlus 6T:** hold **Volume Up + Power**.
+   * **OnePlus 7 Pro:** hold **Volume Up + Volume Down + Power**.
+3. `scripts/temporary-boot.sh path/to/boot.img` (default `out/boot.img`). It checks the image against `boot.img.json`, names the phone the image is for, shows the device's product, slot and unlock state, then asks you to type `boot`.
+4. On the **OnePlus 6T** the kernel console should appear on the screen (unverified). On the **OnePlus 7 Pro** the screen may stay on the boot splash. On both, within ~30–60 s a USB network adapter (RNDIS) appears on the computer, and the computer gets `172.16.42.2` by DHCP.
 5. Collect the evidence: `scripts/collect-report.sh`. It downloads `idle-report.json`, `dmesg-boot.txt` and the sensor snapshot into `out/device-reports/<time>/` and prints the Phase 1 acceptance result.
 6. Optional shell: `telnet 172.16.42.1` (root, no password, reachable only over the USB cable). Try `h3-diag --text`, `h3-profile status`, `h3-bench storage`.
 7. To leave: run `reboot` in the shell, or hold Power ~10 s.
 
 **If nothing appears on USB:** the kernel may not have booted, or the gadget may have failed. Hold Power ~10 s to recover. Then open an issue with the build's `kernel-manifest.json` and what the screen showed. (Without a working display or USB there is no log in Phase 1. A pstore/ramoops capture is planned.)
+
+### Phones with broken buttons
+
+* Fastboot mode is reachable without buttons: boot Android with USB debugging on, then `adb reboot bootloader`. `fastboot boot` itself needs no buttons.
+* **Unlocking needs them:** `fastboot flashing unlock` asks for confirmation with the volume keys and Power. A phone with dead keys that is still locked cannot be unlocked this way.
+* **Recovering from a hang needs Power:** without it, a frozen H3 Linux only ends when the battery runs flat, or with a `reboot` over telnet if the USB link still works. Prefer a phone with working buttons for first boots.
 
 **Windows:** a "Remote NDIS Compatible Device" should bind automatically. The in-box `telnet` client may need to be enabled (*Windows features → Telnet Client*), or use PuTTY.
 
@@ -60,4 +78,4 @@ The models (~25 GB) need a filesystem Linux can read. USB is device-mode only (n
 
 ## 8. Firmware for later phases
 
-`scripts/extract-firmware.sh gpu modem` copies the OEM-signed zap shader and modem firmware from your phone (Android, USB debugging; root may be needed for the modem files) into `./firmware/`. Build with `H3_FIRMWARE_DIR=./firmware` for a **local** image. These files are proprietary: never publish an image built with them.
+`H3_DEVICE=<device> scripts/extract-firmware.sh gpu` (7 Pro also: `modem`) copies the OEM-signed files listed in `device/<device>/firmware-manifest.json` (GPU zap shader, and for the 7 Pro the modem firmware) from your phone (Android, USB debugging; root may be needed for the modem files) into `./firmware/`. Build with `H3_FIRMWARE_DIR=./firmware` for a **local** image. These files are proprietary: never publish an image built with them.

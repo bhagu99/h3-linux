@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the H3 Linux root filesystem with Buildroot.
 #
-#   scripts/build-rootfs.sh
+#   scripts/build-rootfs.sh                        # H3_DEVICE (default oneplus-guacamole)
+#   H3_DEVICE=oneplus-fajita scripts/build-rootfs.sh
 #   H3_BR_FRAGMENTS="gpu-vulkan inference" scripts/build-rootfs.sh
 #
 # Inputs:  out/kernel/modules.tar.gz (run build-kernel.sh first, or set
@@ -31,7 +32,7 @@ for p in "$EXT"/patches/*.patch; do
 done
 
 # --- 2. Assemble and validate the configuration -----------------------------
-CONFIGS=("$EXT/configs/h3_guacamole_defconfig")
+CONFIGS=("$EXT/configs/h3_defconfig" "$H3_DEVICE_DIR/buildroot.config")
 for f in ${H3_BR_FRAGMENTS:-}; do
 	[ -f "$EXT/configs/fragments/$f.config" ] || die "unknown fragment: $f"
 	CONFIGS+=("$EXT/configs/fragments/$f.config")
@@ -44,12 +45,13 @@ make -C "$BR" O="$O" BR2_EXTERNAL="$EXT" BR2_DEFCONFIG="$O/h3_defconfig" defconf
 bash "$H3_ROOT/scripts/check-kconfig.sh" "${CONFIGS[@]}" "$O/.config"
 
 # Files created on Windows checkouts may lack the executable bit.
-chmod +x "$EXT/board/guacamole/post-build.sh" "$H3_ROOT"/rootfs/overlay/etc/init.d/* \
+chmod +x "$EXT/board/h3/post-build.sh" "$H3_ROOT"/rootfs/overlay/etc/init.d/* \
 	"$H3_ROOT"/scripts/device/* "$H3_ROOT/diagnostics/h3-diag" "$H3_ROOT/benchmarks/h3-bench"
 
 # --- 3. Kernel modules ---------------------------------------------------------
-export H3_ROOT H3_PHASE
+export H3_ROOT H3_PHASE H3_DEVICE H3_DEVICE_DIR
 if [ -f "$H3_OUT/kernel/modules.tar.gz" ]; then
+	require_same_device "$H3_OUT/kernel/kernel-manifest.json"
 	export H3_KERNEL_MODULES="$H3_OUT/kernel/modules.tar.gz"
 	H3_KERNEL_RELEASE="$(cat "$H3_OUT/kernel/kernel.release")"
 	export H3_KERNEL_RELEASE
@@ -79,7 +81,7 @@ out, tag, phase, frags, fw = sys.argv[1:]
 files = {n: {"size": os.path.getsize(os.path.join(out, n)),
              "sha256": hashlib.sha256(open(os.path.join(out, n), "rb").read()).hexdigest()}
          for n in sorted(os.listdir(out)) if n.endswith(".img")}
-json.dump({"buildroot_tag": tag, "h3_phase": int(phase), "fragments": frags.split(),
+json.dump({"device": os.environ["H3_DEVICE"], "buildroot_tag": tag, "h3_phase": int(phase), "fragments": frags.split(),
            "contains_oem_firmware": fw == "yes", "files": files},
           open(os.path.join(out, "rootfs-manifest.json"), "w"), indent=2)
 EOF

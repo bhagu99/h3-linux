@@ -111,7 +111,7 @@ section_gpu() {
 			"$(js "$(basename "$d")")" "$(js "$(rd "$d/governor")")" "$(num "$(rd "$d/cur_freq")")" \
 			"$(num "$(rd "$d/max_freq")")" "$(js "$(rd "$d/available_frequencies")")"
 	done | arr
-	printf ',"kernel_log":%s' "$(dmesg 2>/dev/null | grep -iE 'adreno|a6xx|a640|zap|gmu|msm_dpu|msm_drm' | tail -n 40 | jesc)"
+	printf ',"kernel_log":%s' "$(dmesg 2>/dev/null | grep -iE 'adreno|a6xx|a630|a640|zap|gmu|msm_dpu|msm_drm' | tail -n 40 | jesc)"
 	if command -v vulkaninfo >/dev/null 2>&1; then
 		printf ',"vulkaninfo_summary":%s' "$(vulkaninfo --summary 2>&1 | head -n 120 | jesc)"
 	else

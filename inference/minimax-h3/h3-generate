@@ -1,6 +1,6 @@
 #!/bin/sh
 # h3-generate: run one MiniMax-H3 generation with stable-diffusion.cpp under
-# h3-guard. EXPERIMENTAL (Phase 8): unverified on the OnePlus 7 Pro.
+# h3-guard. EXPERIMENTAL (Phase 8): unverified on hardware.
 #
 #   h3-generate -p "prompt" [-W 256] [-H 256] [-f 5] [-s 4] [--seed N]
 #               [--mode t2v|ref2v] [-r ref.png] [--audio] [-o out.webm]

@@ -24,27 +24,41 @@ on:
         type: choice
         options: ["1", "2", "3"]
         default: "1"
+      device:
+        description: "Device (device/<device>/), or all"
+        type: choice
+        options: ["all", "oneplus-guacamole", "oneplus-fajita"]
+        default: "all"
   workflow_call:
     inputs:
       phase:
         type: string
         default: "1"
+      device:
+        type: string
+        default: "all"
 
 permissions:
   contents: read
 
 jobs:
   kernel:
-    name: kernel (phase ${{ matrix.phase }})
+    name: kernel (${{ matrix.device }}, phase ${{ matrix.phase }})
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
+        device: ${{ fromJSON((inputs.device && inputs.device != 'all') && format('["{0}"]', inputs.device) || '["oneplus-guacamole","oneplus-fajita"]') }}
         # push/PR: build Phase 1 and also compile the Phase 3 DTS patches.
         phase: ${{ fromJSON(inputs.phase && format('["{0}"]', inputs.phase) || '["1","3"]') }}
+        exclude:
+          # The OnePlus 6T has no phase 2/3 kernel patches: phase 3 == phase 1.
+          - device: oneplus-fajita
+            phase: "3"
     env:
       H3_PHASE: ${{ matrix.phase }}
+      H3_DEVICE: ${{ matrix.device }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -58,15 +72,15 @@ jobs:
       - name: Cache kernel source
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: build/kernel/src
-          key: kernel-src-${{ hashFiles('versions.lock') }}
+          path: build/${{ matrix.device }}/kernel/src
+          key: kernel-src-${{ matrix.device }}-${{ hashFiles(format('device/{0}/device.conf', matrix.device)) }}
 
       - name: Build kernel, DTB, modules
         run: bash scripts/build-kernel.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: kernel-phase${{ matrix.phase }}
+          name: kernel-${{ matrix.device }}-phase${{ matrix.phase }}
           path: out/kernel/
           if-no-files-found: error
           retention-days: 14

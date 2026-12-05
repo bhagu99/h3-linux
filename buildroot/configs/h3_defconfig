@@ -1,12 +1,12 @@
-# H3 Linux, OnePlus 7 Pro (guacamole), Phase 1 root filesystem.
-# Buildroot 2026.02.3 (versions.lock). The kernel is built separately by
-# scripts/build-kernel.sh; its modules are merged in board/guacamole/post-build.sh.
-# Every symbol is checked against the pinned Buildroot tree by
-# scripts/check-br-defconfig.sh.
+# H3 Linux Phase 1 root filesystem, shared by all devices.
+# Buildroot 2026.02.3 (versions.lock). scripts/build-rootfs.sh appends
+# device/<device>/buildroot.config (CPU type, login banner). The kernel is
+# built separately by scripts/build-kernel.sh; its modules are merged in
+# board/h3/post-build.sh. Every symbol is checked against the pinned
+# Buildroot tree by scripts/check-br-defconfig.sh.
 
-# --- Target: Snapdragon 855 (1x A76 prime + 3x A76 + 4x A55 class cores) ---
+# --- Target (the CPU type is set per device) --------------------------------
 BR2_aarch64=y
-BR2_cortex_a76_a55=y
 
 # --- Toolchain: prebuilt Bootlin glibc (fast, reproducible CI builds) ------
 BR2_TOOLCHAIN_EXTERNAL=y
@@ -15,7 +15,6 @@ BR2_TOOLCHAIN_EXTERNAL_BOOTLIN_AARCH64_GLIBC_STABLE=y
 
 # --- System ----------------------------------------------------------------
 BR2_TARGET_GENERIC_HOSTNAME="h3linux"
-BR2_TARGET_GENERIC_ISSUE="H3 Linux (Phase 1) - OnePlus 7 Pro"
 BR2_INIT_BUSYBOX=y
 BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV=y
 # Empty root password: the only login paths in Phase 1 are the framebuffer
@@ -24,8 +23,8 @@ BR2_TARGET_GENERIC_ROOT_PASSWD=""
 BR2_TARGET_GENERIC_GETTY_PORT="tty1"
 BR2_SYSTEM_DHCP=""
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_H3_PATH)/../rootfs/overlay"
-BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_H3_PATH)/board/guacamole/post-build.sh"
-BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_H3_PATH)/board/guacamole/busybox.fragment"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_H3_PATH)/board/h3/post-build.sh"
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_H3_PATH)/board/h3/busybox.fragment"
 
 # --- Packages ---------------------------------------------------------------
 BR2_PACKAGE_H3_GUARD=y

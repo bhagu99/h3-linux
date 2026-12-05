@@ -1,0 +1,90 @@
+{
+ "schema": 1,
+ "_note": "SYNTHETIC test fixture (OnePlus 6T) for tests/phase1-acceptance.py. Not a device measurement.",
+ "meta": {
+  "timestamp": 0,
+  "uptime_s": 75.2,
+  "model": "OnePlus 6T",
+  "compatible": "oneplus,fajita qcom,sdm845",
+  "kernel": "7.1.0-rc1-h3",
+  "cmdline": "console=ttyMSM0,115200 console=tty0",
+  "h3_release": "H3_PHASE=1"
+ },
+ "cpu": {
+  "online": "0-7",
+  "policies": [
+   {
+    "policy": "policy0",
+    "cpus": "0 1 2 3",
+    "governor": "schedutil",
+    "cur_khz": 1,
+    "max_khz": 1,
+    "hw_max_khz": 1
+   },
+   {
+    "policy": "policy4",
+    "cpus": "4 5 6 7",
+    "governor": "schedutil",
+    "cur_khz": 1,
+    "max_khz": 1,
+    "hw_max_khz": 1
+   }
+  ]
+ },
+ "memory": {
+  "measured": true,
+  "mem_total_kb": 9800000,
+  "mem_available_kb": 9500000,
+  "used_kb": 300000,
+  "swaps": "Filename Type Size Used Priority\n/dev/zram0 partition 5500000 0 100",
+  "zram_algorithm": "lzo [zstd]"
+ },
+ "thermal": {
+  "zones": [
+   {
+    "zone": "thermal_zone0",
+    "type": "cpu-0-0-usr",
+    "temp_mc": 38000
+   }
+  ],
+  "cooling_devices": []
+ },
+ "power_supply": [
+  {
+   "name": "bq27411-0",
+   "type": "Battery",
+   "status": "Discharging",
+   "capacity": 80,
+   "voltage_now_uv": 3900000,
+   "current_now_ua": -300000,
+   "temp_dc": 300
+  }
+ ],
+ "gpu": {
+  "dri_nodes": [],
+  "drm_drivers": [],
+  "devfreq": [],
+  "kernel_log": "",
+  "vulkaninfo_summary": null
+ },
+ "storage": {
+  "block_devices": [
+   {
+    "name": "sda",
+    "size_bytes": 256000000000,
+    "model": "",
+    "vendor": ""
+   }
+  ],
+  "mounts": ""
+ },
+ "usb_gadget": {
+  "udc": "a600000.usb",
+  "state": "configured",
+  "function": "rndis.usb0"
+ },
+ "remoteproc": [],
+ "network": "",
+ "firmware_errors": "",
+ "guard": ""
+}

@@ -1,0 +1,39 @@
+{
+  "device": "oneplus-fajita",
+  "schema": 1,
+  "notes": [
+    "Firmware names come from the pinned kernel tree (sdm845-7.1-rc1-r0): drivers/gpu/drm/msm/adreno/a6xx_catalog.c (Adreno 630) and arch/arm64/boot/dts/qcom/sdm845-oneplus-common.dtsi (&gpu_zap_shader firmware-name).",
+    "Files with redistributable=false are signed by Qualcomm/OnePlus for this device. They are never committed, downloaded or published by H3 Linux. scripts/extract-firmware.sh copies them from the user's own phone into ./firmware/ (git-ignored).",
+    "android_source paths are where stock OxygenOS / LineageOS usually keep these files. They are candidates, not verified paths: the extraction script tries each and reports what it found.",
+    "The DTS asks for a630_zap.mbn; Android ships a630_zap.mdt plus split segments a630_zap.b00..bNN. extract-firmware.sh stores the .mdt under the .mbn name; the kernel's mdt_loader then loads the segments as a630_zap.bNN from the same directory (drivers/soc/qcom/mdt_loader.c, mdt_load_split_segment). UNVERIFIED on hardware; the alternative is to merge them with pil-squasher.",
+    "Without the zap shader the GPU stays unusable but the display still works (the display controller needs no firmware). The ADSP/CDSP/modem/SLPI firmware the DTS references is not needed by H3 Linux, which is offline; their load errors in Phase 1 are expected."
+  ],
+  "files": [
+    {
+      "path": "qcom/a630_sqe.fw",
+      "component": "gpu",
+      "phase": 3,
+      "required_by": "drm/msm a6xx (ADRENO_FW_SQE for Adreno 630)",
+      "redistributable": true,
+      "source": "linux-firmware (Buildroot BR2_PACKAGE_LINUX_FIRMWARE_QCOM_ADRENO)"
+    },
+    {
+      "path": "qcom/a630_gmu.bin",
+      "component": "gpu",
+      "phase": 3,
+      "required_by": "drm/msm a6xx (ADRENO_FW_GMU for Adreno 630)",
+      "redistributable": true,
+      "source": "linux-firmware (Buildroot BR2_PACKAGE_LINUX_FIRMWARE_QCOM_ADRENO)"
+    },
+    {
+      "path": "qcom/sdm845/OnePlus/enchilada/a630_zap.mbn",
+      "component": "gpu",
+      "phase": 3,
+      "required_by": "&gpu_zap_shader firmware-name in sdm845-oneplus-common.dtsi",
+      "redistributable": false,
+      "split_segments": "a630_zap.b00 .. a630_zap.bNN must be copied next to it",
+      "android_source": ["/vendor/firmware/a630_zap.mdt", "/vendor/firmware/a630_zap.b*"]
+    }
+  ],
+  "userspace_requirements": []
+}

@@ -7,13 +7,25 @@ set -euo pipefail
 H3_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 H3_DEVICE="${H3_DEVICE:-oneplus-guacamole}"
 H3_DEVICE_DIR="$H3_ROOT/device/$H3_DEVICE"
-H3_BUILD="${H3_BUILD:-$H3_ROOT/build}"
+# Build trees are per device (each device pins a different kernel tree);
+# out/ holds the outputs of the last build, tagged with their device.
+H3_BUILD="${H3_BUILD:-$H3_ROOT/build/$H3_DEVICE}"
 H3_OUT="${H3_OUT:-$H3_ROOT/out}"
 H3_PHASE="${H3_PHASE:-1}"
 H3_JOBS="${H3_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
 # shellcheck source=../versions.lock
 . "$H3_ROOT/versions.lock"
+
+# Supported devices: every directory under device/ with a device.conf.
+h3_devices() { (cd "$H3_ROOT/device" && for d in */device.conf; do echo "${d%/device.conf}"; done); }
+if [ ! -f "$H3_DEVICE_DIR/device.conf" ]; then
+	printf '[h3] ERROR: unknown H3_DEVICE "%s" (supported: %s)\n' \
+		"$H3_DEVICE" "$(h3_devices | tr '\n' ' ')" >&2
+	exit 1
+fi
+# shellcheck source=../device/oneplus-guacamole/device.conf
+. "$H3_DEVICE_DIR/device.conf"
 
 log()  { printf '\033[1;34m[h3]\033[0m %s\n' "$*" >&2; }
 warn() { printf '\033[1;33m[h3] WARNING:\033[0m %s\n' "$*" >&2; }
@@ -68,4 +80,12 @@ sha256_file() { sha256sum "$1" | cut -d' ' -f1; }
 load_bootimg_conf() {
 	# shellcheck source=../device/oneplus-guacamole/bootimg.conf
 	. "$H3_DEVICE_DIR/bootimg.conf"
+}
+
+# require_same_device <manifest.json>: refuse outputs built for another device.
+require_same_device() {
+	local m="$1" d
+	[ -f "$m" ] || die "missing $m"
+	d=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("device", ""))' "$m")
+	[ "$d" = "$H3_DEVICE" ] || die "$m was built for '${d:-unknown}', not $H3_DEVICE: rebuild it, or set H3_DEVICE=${d:-?}"
 }

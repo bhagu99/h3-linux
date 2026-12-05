@@ -38,12 +38,16 @@ while read -r target glob; do
 		continue
 	fi
 	for f in $files; do
+		# An .mdt header is stored under the name the device tree asks for
+		# (e.g. a630_zap.mdt -> a630_zap.mbn); split segments keep theirs.
+		name="$(basename "$f")" tname="$(basename "$target")"
+		[ "$name" = "${tname%.*}.mdt" ] && name="$tname"
 		if [ "$has_root" = 1 ]; then
-			adb exec-out "su -c 'cat $f'" > "$dir/$(basename "$f")"
+			adb exec-out "su -c 'cat $f'" > "$dir/$name"
 		else
-			adb pull "$f" "$dir/" >/dev/null
+			adb pull "$f" "$dir/$name" >/dev/null
 		fi
-		[ -s "$dir/$(basename "$f")" ] && log "got $f" || warn "failed: $f"
+		[ -s "$dir/$name" ] && log "got $f -> $(dirname "$target")/$name" || warn "failed: $f"
 	done
 done
 (cd "$DEST" && find . -type f -exec sha256sum {} + | sort -k2 > SHA256SUMS) 2>/dev/null

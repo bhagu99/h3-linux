@@ -1,6 +1,6 @@
 # Hardware feasibility assessment
 
-*Research date: 2026-12-04. Every fact below comes from the cited source at the pinned version. Values marked **(estimate)** are calculated, not measured. Nothing in this document has been measured on a OnePlus 7 Pro yet.*
+*Research date: 2026-12-04 (OnePlus 7 Pro), 2026-12-05 (OnePlus 6T, [section 2a](#2a-oneplus-6t-fajita)). Every fact below comes from the cited source at the pinned version. Values marked **(estimate)** are calculated, not measured. Nothing in this document has been measured on either phone yet.*
 
 ## 1. Verdict
 
@@ -32,6 +32,26 @@ Kernel: postmarketOS SoC tree `gitlab.postmarketos.org/soc/qualcomm-sm8150/linux
 | Hexagon 690 CDSP | `remoteproc_cdsp` **disabled** | `sm8150-oneplus-common.dtsi` |
 
 **Charging and battery safety.** While H3 Linux runs, the Linux charger driver is not bound. Charging stays under the PMIC configuration the bootloader left behind, the same as with postmarketOS on this device today. H3 Linux deliberately does not enable the charger driver: doing so with unverified battery limits (float voltage, current) could be unsafe. The Phase 2 patch enables only the **read-only** fuel gauge, so h3-guard can pause jobs on low or hot battery. Phase 1 has **no battery reading at all**. Do not leave a Phase 1 boot running unattended on battery.
+
+## 2a. OnePlus 6T (fajita)
+
+Kernel: sdm845-mainline `gitlab.com/sdm845-mainline/linux`, tag `sdm845-7.1-rc1-r0` (commit `85f1df2a`), built with postmarketOS's config and its two patches. postmarketOS ships this tree for the device (pmaports `device/community/device-oneplus-fajita`, category *community*, a step above the 7 Pro's *testing*). The McLaren Edition uses the same device tree, with 10 GB RAM and 256 GB storage.
+
+| Feature | Status in pinned tree | Evidence |
+|---|---|---|
+| 8 CPUs (Kryo 385: Cortex-A75/A55 derived), cpufreq-hw, 2 frequency domains | Supported | `sdm845.dtsi` |
+| UFS (2.1) | Enabled | `ufs_mem_hc`/`ufs_mem_phy` `okay` in `sdm845-oneplus-common.dtsi` |
+| USB-C | Peripheral (gadget) only | `usb_1_dwc3 { dr_mode = "peripheral"; }` |
+| Display | **Real panel driver** (Samsung `s6e3fc2x01`, `DRM_PANEL_SAMSUNG_S6E3FC2X01=y`) | `sdm845-oneplus-fajita.dts` |
+| **Adreno 630 GPU** | **`okay`**; zap shader `qcom/sdm845/OnePlus/enchilada/a630_zap.mbn` (OEM-signed, from the user's phone) | `sdm845-oneplus-common.dtsi` |
+| Battery fuel gauge (bq27411) | **`okay`**, driver `BATTERY_BQ27XXX_I2C=m` | `&i2c10` in the same file |
+| Charger (PMI8998) | **`okay`**, driver `qcom_smbx` (`CHARGER_QCOM_SMB2=m`) | `&pmi8998_charger` |
+| ramoops (pstore) | 4 MiB reserved at `0xac300000`, `PSTORE_RAM=y` | `sdm845-oneplus-common.dtsi` |
+| Hexagon CDSP | `okay`, but no H3 compute path | same file |
+
+**Charging and battery safety on the 6T.** Unlike the 7 Pro, the 6T's upstream device tree enables the charger, and postmarketOS uses it daily. H3 Linux keeps that baseline unchanged. The limits are explicit: `qcom_smbx.c` programs the float voltage from the battery node's `voltage-max-design-microvolt` (4.4 V) and the fast-charge current from `constant-charge-current-max-microamp` (1.8 A; the DTS notes the 6T's single charger IC). Dash charging is not supported, so charging under Linux is slow. The fuel gauge gives h3-guard battery level and temperature from Phase 1 on.
+
+**Compared with the 7 Pro (estimates, unmeasured).** The SDM845's big cores are an older generation than the SM8150's (A75 versus A76 class) and the storage is UFS 2.1 versus UFS 3.0, so CPU inference and weight streaming will both be slower. The GPU path is much shorter: Turnip supports the Adreno 630, and no device-tree patch is needed. With 10 GB, the McLaren Edition can hold the 6.7 GB DiT plus activations only if little else is resident. `h3-generate` starts by streaming it (docs/MEMORY.md).
 
 ## 3. GPU path
 

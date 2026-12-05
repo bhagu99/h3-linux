@@ -63,6 +63,7 @@ def main():
     ap.add_argument("--ramdisk", required=True)
     ap.add_argument("--dtb", required=True)
     ap.add_argument("--json")
+    ap.add_argument("--device", help="device name recorded in the JSON (device/<device>/)")
     a = ap.parse_args()
 
     conf = load_conf(a.conf)
@@ -100,6 +101,8 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {n}")
     if a.json:
         out = {k: v for k, v in hdr.items() if k not in ("kernel", "ramdisk")}
+        if a.device:
+            out["device"] = a.device
         out["sha256"] = hashlib.sha256(data).hexdigest()
         out["checks"] = {n: ok for n, ok in checks}
         json.dump(out, open(a.json, "w"), indent=2)
