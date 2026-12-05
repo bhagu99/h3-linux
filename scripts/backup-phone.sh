@@ -84,23 +84,62 @@ missing() { # files whose path or size differs from the phone's list
 		"$DEST/.local-files.txt" "$DEST/phone-files.txt"
 }
 
+connected() { [ "$(adbx get-state </dev/null 2>/dev/null | tr -d '\r')" = device ]; }
+# Block until the phone is back (cable knocked, phone locked or asleep, USB
+# debugging prompt shown again). Gives up after 30 minutes.
+wait_phone() {
+	connected && return 0
+	echo >&2
+	warn "the phone is no longer connected. Check the cable, unlock the phone and accept"
+	warn "\"Allow USB debugging?\" if it appears. Waiting for it (Ctrl+C to stop; running"
+	warn "this again later continues where it stopped)."
+	local deadline=$((SECONDS + 1800))
+	until connected; do
+		[ "$SECONDS" -lt "$deadline" ] || die "the phone did not come back within 30 minutes. Run this again to continue."
+		sleep "${H3_WAIT_SECONDS:-3}"
+	done
+	log "phone connected again, continuing"
+}
+# adb pull that survives disconnections: if it failed because the phone went
+# away, wait for it and try again.
+pull_retry() {
+	for _ in 1 2 3 4 5; do
+		adbx pull "$@" </dev/null >/dev/null 2>>"$DEST/adb-errors.log" && return 0
+		connected && return 1 # a real per-file error
+		wait_phone
+	done
+	return 1
+}
+
+log "keep the phone unlocked and on the cable until this finishes. If it locks or"
+log "sleeps, adb loses it: turn on Developer options > Stay awake, or set a long"
+log "screen timeout. If the phone drops off anyway, this waits for it to come back."
+# A folder is copied in one go only when none of its files are here yet (first
+# run). A partly copied folder (an earlier run was cut off) is completed file
+# by file below, so nothing already copied is sent again.
+missing > "$DEST/.missing.txt"
 mapfile -t top < <(psh ls -A1 "$SRC/")
 for e in "${top[@]}"; do
 	[ -n "$e" ] || continue
 	if [ -e "$DEST/internal-storage/$e" ]; then
-		continue # copied by an earlier run; checked below
+		n_all=$(awk -v t="$e" '{p = substr($0, length($1) + 2); sub("/.*", "", p)} p == t' "$DEST/phone-files.txt" | wc -l)
+		n_gone=$(awk -v t="$e" '{p = substr($0, length($1) + 2); sub("/.*", "", p)} p == t' "$DEST/.missing.txt" | wc -l)
+		[ "$n_gone" -gt 0 ] && [ "$n_gone" -eq "$n_all" ] || continue
 	fi
+	wait_phone
 	log "copying $e"
-	adbx pull -a "$SRC/$e" "$(host_path "$DEST/internal-storage")/" >/dev/null 2>>"$DEST/adb-errors.log" \
-		|| warn "$e: not everything copied in one go, will retry file by file"
+	if ! adbx pull -a "$SRC/$e" "$(host_path "$DEST/internal-storage")/" >/dev/null 2>>"$DEST/adb-errors.log"; then
+		warn "$e: not everything copied in one go, the rest is fetched file by file"
+		wait_phone
+	fi
 done
 
 missing > "$DEST/.missing.txt"
 if [ -s "$DEST/.missing.txt" ]; then
-	log "retrying $(wc -l < "$DEST/.missing.txt") files one by one"
+	log "copying $(wc -l < "$DEST/.missing.txt") remaining files one by one"
 	while read -r _size rel; do
 		mkdir -p "$DEST/internal-storage/$(dirname "$rel")"
-		adbx pull -a "$SRC/$rel" "$(host_path "$DEST/internal-storage/$rel")" </dev/null >/dev/null 2>>"$DEST/adb-errors.log" || true
+		pull_retry -a "$SRC/$rel" "$(host_path "$DEST/internal-storage/$rel")" || true
 	done < "$DEST/.missing.txt"
 fi
 missing > "$DEST/not-copied.txt"
@@ -114,8 +153,7 @@ if [ "$apks" = 1 ]; then
 		mkdir -p "$DEST/apks/$p"
 		psh pm path "$p" | sed -n 's/^package://p' | while read -r apk; do
 			[ -s "$DEST/apks/$p/$(basename "$apk")" ] && continue
-			adbx pull "$apk" "$(host_path "$DEST/apks/$p/$(basename "$apk")")" </dev/null >/dev/null 2>>"$DEST/adb-errors.log" \
-				|| warn "could not copy $p ($apk)"
+			pull_retry "$apk" "$(host_path "$DEST/apks/$p/$(basename "$apk")")" || warn "could not copy $p ($apk)"
 		done
 	done
 fi

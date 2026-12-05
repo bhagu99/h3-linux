@@ -3,7 +3,7 @@
 # Test scripts/backup-phone.sh against a fake `adb` that serves a fake phone
 # from a directory. Covers: a folder pull that fails part-way (recovered file
 # by file), a file the host cannot store (reported, exit 1), split APKs,
-# checksums, and re-running to fill a gap.
+# checksums, re-running to fill a gap, and the phone dropping off USB.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -28,8 +28,15 @@ mkdir -p "$T/bin"
 cat > "$T/bin/adb" <<'EOF'
 #!/usr/bin/env bash
 # Fake adb: one authorised phone whose internal storage is $FAKE/sdcard.
+# With FAKE_DROP_ON=<folder> and FAKE_STATE=<file>, the first pull of that
+# folder copies one file, then the phone is gone for three adb calls.
 F="$FAKE"; S=/storage/emulated/0
+if [ -n "${FAKE_STATE:-}" ] && [ -s "$FAKE_STATE" ] && [ "$(cat "$FAKE_STATE")" -gt 0 ]; then
+	echo $(($(cat "$FAKE_STATE") - 1)) > "$FAKE_STATE"
+	echo "adb: error: no devices/emulators found" >&2; exit 1
+fi
 case "$1" in
+get-state) echo device ;;
 devices) printf 'List of devices attached\nFAKE123\tdevice\n\n' ;;
 get-serialno) echo FAKE123 ;;
 shell)
@@ -52,7 +59,13 @@ pull)
 	/data/app/*) cp "$F/apps/${src#/data/app/}" "$dst" ;;
 	"$S"/*)
 		p="$F/sdcard/${src#"$S"/}"
-		if [ -d "$p" ]; then
+		if [ -d "$p" ] && [ "$(basename "$p")" = "${FAKE_DROP_ON:-}" ] && [ ! -e "$FAKE_STATE" ]; then
+			first="$(cd "$p" && find . -type f | sort | head -n 1)"
+			mkdir -p "$dst/$(basename "$p")/$(dirname "$first")"
+			cp "$p/$first" "$dst/$(basename "$p")/$first"
+			echo 3 > "$FAKE_STATE"
+			echo "adb: error: no devices/emulators found" >&2; exit 1
+		elif [ -d "$p" ]; then
 			# Copy the folder, but drop *flaky* files and BADNAME, then fail
 			# like adb does when one file in a folder cannot be written.
 			cp -a "$p" "$dst"; d="$dst/$(basename "$p")"
@@ -91,6 +104,23 @@ set +e; out=$(bash "$ROOT/scripts/backup-phone.sh" "$B" --no-hash 2>&1); rc=$?; 
 check "re-run exits 0 when everything is copied" '[ $rc -eq 0 ]'
 check "re-run restored the missing file" '[ "$(cat "$B/internal-storage/DCIM/Camera/IMG_0001.jpg")" = jpeg-1 ]'
 check "nothing left in not-copied.txt" '[ ! -s "$B/not-copied.txt" ]'
+
+# --- run 3: the phone drops off USB in the middle of DCIM ---------------------
+B3="$T/backup3"
+set +e; out=$(FAKE_DROP_ON=DCIM FAKE_STATE="$T/drop-state" H3_WAIT_SECONDS=0 \
+	bash "$ROOT/scripts/backup-phone.sh" "$B3" --no-hash 2>&1); rc=$?; set -e
+check "disconnect was simulated" '[ "$(cat "$T/drop-state")" = 0 ]'
+check "waited for the phone and said so" 'grep -q "no longer connected" <<<"$out" && grep -q "connected again" <<<"$out"'
+check "backup completes after the disconnect" '[ $rc -eq 0 ]'
+check "every DCIM file copied after the disconnect" '[ "$(cat "$B3/internal-storage/DCIM/Camera/IMG_0001.jpg")" = jpeg-1 ] && [ "$(cat "$B3/internal-storage/DCIM/Camera/IMG_0002_flaky.jpg")" = jpeg-2-flaky ]'
+check "folders after DCIM copied too" '[ -f "$B3/internal-storage/Download/file with spaces.pdf" ]'
+
+# --- run 4: a partly copied folder is completed without re-copying it ---------
+rm "$B3/internal-storage/DCIM/Camera/IMG_0002_flaky.jpg"
+touch -d '2001-01-01' "$B3/internal-storage/DCIM/Camera/IMG_0001.jpg"
+set +e; out=$(bash "$ROOT/scripts/backup-phone.sh" "$B3" --no-hash 2>&1); rc=$?; set -e
+check "partly copied folder completed" '[ $rc -eq 0 ] && [ "$(cat "$B3/internal-storage/DCIM/Camera/IMG_0002_flaky.jpg")" = jpeg-2-flaky ]'
+check "files already copied are not copied again" '! grep -q "copying DCIM" <<<"$out" && [ "$(date -r "$B3/internal-storage/DCIM/Camera/IMG_0001.jpg" +%Y)" = 2001 ]'
 
 echo "backup-phone tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -1,7 +1,7 @@
 # Test scripts\windows\backup-phone.ps1 against tests\windows\fake_adb.py.
 # Covers: a folder pull that fails part-way (recovered file by file), a file
 # the host cannot store (reported, exit 1), a non-English file name, split
-# APKs, SHA256SUMS, and re-running to fill a gap.
+# APKs, SHA256SUMS, re-running to fill a gap, and the phone dropping off USB.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\windows\test-backup-phone.ps1
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
@@ -73,6 +73,39 @@ try {
     Check 're-run exits 0 when everything is copied' { $rc -eq 0 }
     Check 're-run restored the missing file' { (Read "$B\internal-storage\DCIM\Camera\IMG_0001.jpg") -eq 'jpeg-1' }
     Check 'nothing left in not-copied.txt' { (Get-Item -LiteralPath "$B\not-copied.txt").Length -eq 0 }
+    if ($script:fail -gt 0) { Write-Host $out }
+
+    # --- run 3: the phone drops off USB in the middle of DCIM ------------------
+    $B3 = Join-Path $T 'backup3'
+    $env:FAKE_DROP_ON = 'DCIM'
+    $env:FAKE_STATE = Join-Path $T 'drop-state'
+    $env:H3_WAIT_SECONDS = '0'
+    $ErrorActionPreference = 'Continue'
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 $B3 -NoHash 6>&1 2>&1 | Out-String
+    $rc = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    Remove-Item Env:FAKE_DROP_ON, Env:FAKE_STATE, Env:H3_WAIT_SECONDS
+    Check 'disconnect was simulated' { (Read (Join-Path $T 'drop-state')).Trim() -eq '0' }
+    Check 'waited for the phone and said so' { ($out -match 'no longer connected') -and ($out -match 'connected again') }
+    Check 'backup completes after the disconnect' { $rc -eq 0 }
+    Check 'every DCIM file copied after the disconnect' {
+        ((Read "$B3\internal-storage\DCIM\Camera\IMG_0001.jpg") -eq 'jpeg-1') -and
+        ((Read "$B3\internal-storage\DCIM\Camera\IMG_0002_flaky.jpg") -eq 'jpeg-2-flaky')
+    }
+    Check 'folders after DCIM copied too' { Test-Path -LiteralPath ("$B3\internal-storage\Music\caf" + [char]0x00E9 + '.mp3') }
+
+    # --- run 4: a partly copied folder is completed without re-copying it ------
+    Remove-Item -LiteralPath "$B3\internal-storage\DCIM\Camera\IMG_0002_flaky.jpg"
+    $keep = (Get-Item -LiteralPath "$B3\internal-storage\DCIM\Camera\IMG_0001.jpg").LastWriteTimeUtc
+    Start-Sleep -Milliseconds 1100
+    $ErrorActionPreference = 'Continue'
+    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $ps1 $B3 -NoHash 6>&1 2>&1 | Out-String
+    $rc = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    Check 'partly copied folder completed' { ($rc -eq 0) -and ((Read "$B3\internal-storage\DCIM\Camera\IMG_0002_flaky.jpg") -eq 'jpeg-2-flaky') }
+    Check 'files already copied are not copied again' {
+        ($out -notmatch 'copying DCIM') -and ((Get-Item -LiteralPath "$B3\internal-storage\DCIM\Camera\IMG_0001.jpg").LastWriteTimeUtc -eq $keep)
+    }
     if ($script:fail -gt 0) { Write-Host $out }
 } finally {
     Remove-Item -LiteralPath $T -Recurse -Force -ErrorAction SilentlyContinue

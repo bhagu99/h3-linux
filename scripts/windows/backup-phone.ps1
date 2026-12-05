@@ -40,6 +40,8 @@ $Src = '/storage/emulated/0'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $script:ErrLog = $null
+$script:WaitSeconds = 3
+if ($env:H3_WAIT_SECONDS) { $script:WaitSeconds = [int] $env:H3_WAIT_SECONDS }   # test hook
 
 function Say([string] $m)  { Write-Host "[h3] $m" -ForegroundColor Cyan }
 function Warn([string] $m) { Write-Host "[h3] WARNING: $m" -ForegroundColor Yellow }
@@ -86,7 +88,7 @@ function ConvertTo-Arg([string] $a) {
 }
 
 # Run adb. Output is read as UTF-8 so non-English file names survive.
-# -Live: let adb print its own progress to this window (nothing captured).
+# -Live: adb prints its own progress to this window (only errors captured).
 function Invoke-Adb([string[]] $Arguments, [switch] $Live) {
     $all = @($script:AdbPrefix) + $Arguments
     $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -94,26 +96,60 @@ function Invoke-Adb([string[]] $Arguments, [switch] $Live) {
     $psi.Arguments = (($all | ForEach-Object { ConvertTo-Arg $_ }) -join ' ')
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardErrorEncoding = $Utf8
     if (-not $Live) {
         $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
         $psi.StandardOutputEncoding = $Utf8
-        $psi.StandardErrorEncoding = $Utf8
     }
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
-    $out = ''; $err = ''
+    $out = ''
+    $te = $p.StandardError.ReadToEndAsync()
     if (-not $Live) {
         $to = $p.StandardOutput.ReadToEndAsync()
-        $te = $p.StandardError.ReadToEndAsync()
         $p.WaitForExit()
         $out = $to.Result -replace "`r", ''
-        $err = $te.Result
     } else {
         $p.WaitForExit()
     }
+    $err = $te.Result
     if ($err -and $script:ErrLog) { [IO.File]::AppendAllText($script:ErrLog, $err, $Utf8) }
+    if ($err -and $Live) { Write-Host $err.TrimEnd() -ForegroundColor DarkYellow }
     return [pscustomobject]@{ Code = $p.ExitCode; Out = $out; Err = $err }
+}
+
+function Test-PhoneConnected {
+    $log = $script:ErrLog; $script:ErrLog = $null   # don't log every poll
+    try { return ((Invoke-Adb @('get-state')).Out.Trim() -eq 'device') } finally { $script:ErrLog = $log }
+}
+
+# Block until the phone is back (cable unplugged, phone locked or asleep,
+# USB debugging prompt shown again). Gives up after 30 minutes.
+function Wait-Phone {
+    if (Test-PhoneConnected) { return }
+    Write-Host ''
+    Warn 'the phone is no longer connected. Check the cable, unlock the phone and accept'
+    Warn '"Allow USB debugging?" if it appears. Waiting for it (Ctrl+C to stop; running this'
+    Warn 'again later continues where it stopped).'
+    $deadline = (Get-Date).AddMinutes(30)
+    while (-not (Test-PhoneConnected)) {
+        if ((Get-Date) -gt $deadline) { Fail 'the phone did not come back within 30 minutes. Run this again to continue.' }
+        Start-Sleep -Seconds $script:WaitSeconds
+    }
+    Say 'phone connected again, continuing'
+}
+
+# adb pull that survives disconnections: if it fails because the phone went
+# away, wait for it and try again. Returns $true on success.
+function Invoke-Pull([string[]] $Arguments, [switch] $Live) {
+    for ($try = 1; $try -le 5; $try++) {
+        $r = Invoke-Adb (@('pull') + $Arguments) -Live:$Live
+        if ($r.Code -eq 0) { return $true }
+        if (Test-PhoneConnected) { return $false }   # a real per-file error
+        Wait-Phone
+    }
+    return $false
 }
 
 function Get-PhoneLines([string] $Command) {
@@ -209,17 +245,33 @@ if ($nbytes + 1GB -gt $free) {
 }
 
 # --- 3. Copy: whole top-level folders first, then file by file what's missing --
+Say 'keep the phone unlocked and on the cable until this finishes. If it locks or'
+Say 'sleeps, adb loses it: turn on Developer options > Stay awake, or set a long'
+Say 'screen timeout. If the phone drops off anyway, this waits for it to come back.'
+# A folder is copied in one go only when none of its files are here yet (first
+# run). A partly copied folder (an earlier run was cut off) is completed file
+# by file below, so nothing already copied is sent again.
+$missing = Get-Missing
+$total = @{}; $absent = @{}
+foreach ($k in $script:PhoneFiles.Keys) { $t = ($k -split '/', 2)[0]; $total[$t] = 1 + [int] $total[$t] }
+foreach ($k in $missing) { $t = ($k -split '/', 2)[0]; $absent[$t] = 1 + [int] $absent[$t] }
 foreach ($e in (Get-PhoneLines "ls -A1 $Src/")) {
     $lp = Get-LocalPath $e
-    if ($lp -and (Test-Path -LiteralPath $lp)) { continue }   # earlier run; checked below
+    if (-not $lp) { continue }   # name Windows cannot store; reported below
+    $here = Test-Path -LiteralPath $lp
+    if ($here -and ([int] $absent[$e] -eq 0 -or [int] $absent[$e] -lt [int] $total[$e])) { continue }
+    Wait-Phone
     Say "copying $e"
     $r = Invoke-Adb @('pull', '-a', "$Src/$e", $script:Store) -Live
-    if ($r.Code -ne 0) { Warn "$($e): not everything copied in one go, will retry file by file" }
+    if ($r.Code -ne 0) {
+        Warn "$($e): not everything copied in one go, the rest is fetched file by file"
+        Wait-Phone
+    }
 }
 
 $missing = Get-Missing
 if ($missing.Count -gt 0) {
-    Say "retrying $($missing.Count) files one by one"
+    Say "copying $($missing.Count) remaining files one by one"
     $i = 0
     foreach ($rel in $missing) {
         $i++
@@ -227,7 +279,7 @@ if ($missing.Count -gt 0) {
         $lp = Get-LocalPath $rel
         if (-not $lp) { continue }
         try { [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($lp)) | Out-Null } catch { continue }
-        Invoke-Adb @('pull', '-a', "$Src/$rel", $lp) | Out-Null
+        Invoke-Pull @('-a', "$Src/$rel", $lp) | Out-Null
     }
     Write-Progress -Activity 'Copying remaining files' -Completed
 }
@@ -245,8 +297,7 @@ if (-not $NoApks) {
         foreach ($apk in (Get-PhoneLines "pm path $p" | ForEach-Object { $_ -replace '^package:', '' })) {
             $target = Join-Path $dir ($apk -replace '^.*/', '')
             if ((Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target).Length -gt 0) { continue }
-            $r = Invoke-Adb @('pull', $apk, $target)
-            if ($r.Code -ne 0) { Warn "could not copy $p ($apk)" }
+            if (-not (Invoke-Pull @($apk, $target))) { Warn "could not copy $p ($apk)" }
         }
     }
 }

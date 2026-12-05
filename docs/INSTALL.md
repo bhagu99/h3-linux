@@ -35,7 +35,7 @@ Check the device from Android: *Settings → About phone* shows the model, and `
 Unlocking wipes everything on the phone. Back up **before** step 4.
 
 1. **First, inside Android** (things a cable backup cannot reach without root): turn on Google backup for contacts, calendar, SMS and call history (*Settings → Google → Backup*), and use each app's own backup for chats (e.g. WhatsApp → *Chats → Chat backup*). Wait for them to finish.
-2. **Then over the cable:** phone unlocked (past the lock screen), USB debugging on, the "Allow USB debugging?" prompt accepted.
+2. **Then over the cable:** phone unlocked (past the lock screen), USB debugging on, the "Allow USB debugging?" prompt accepted. Turn on *Developer options → Stay awake* (screen stays on while charging) or set a long screen timeout: if the phone locks or sleeps during a long copy, adb can lose it. If that happens, the script stops and waits for the phone; once it is back (cable in, phone unlocked), the script picks up where it stopped.
 
    **Windows (no bash needed):** double-click `scripts\windows\backup-phone.cmd`. It saves to `backup\phone-<model>-<date>\` in this folder. To choose the folder, run it from a Command Prompt instead:
 
@@ -52,7 +52,7 @@ Unlocking wipes everything on the phone. Back up **before** step 4.
    bash scripts/backup-phone.sh /e/PhoneBackup   # or a folder of your choice
    ```
 
-   It copies the whole internal storage (photos, videos, downloads, documents, music, `Android/media`), the APK files of your installed apps and the app list, then checks every file's size against the phone and writes `SHA256SUMS`. It only reads from the phone. Run it again with the same folder to fetch anything still missing. If `not-copied.txt` is not empty, those files have names Windows cannot store: rename them on the phone and re-run.
+   It copies the whole internal storage (photos, videos, downloads, documents, music, `Android/media`), the APK files of your installed apps and the app list, then checks every file's size against the phone and writes `SHA256SUMS`. It only reads from the phone. Run it again with the same folder to fetch anything still missing (files already copied are not copied again). If `not-copied.txt` is not empty, those files have names Windows cannot store: rename them on the phone and re-run.
 3. Optional, needs root (Magisk): `scripts/restore-device.sh backup` dumps `boot`, `dtbo` and `vbmeta` for both slots into `./backup/`, with checksums. It only reads; nothing is written to the phone.
 4. Note the firmware version you are running. OxygenOS full OTA packages and the LineageOS images for your device let you reinstall Android later.
 
