@@ -82,6 +82,15 @@ load_bootimg_conf() {
 	. "$H3_DEVICE_DIR/bootimg.conf"
 }
 
+# On Windows, Git Bash rewrites arguments that look like POSIX paths before
+# running a native program, so `adb pull /sdcard/x` would ask the phone for
+# "C:/Program Files/Git/sdcard/x". adbx runs adb without that rewriting;
+# local paths given to it must go through host_path (E:/... on Windows).
+adbx() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' adb "$@"; }
+host_path() {
+	if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+
 # require_same_device <manifest.json>: refuse outputs built for another device.
 require_same_device() {
 	local m="$1" d

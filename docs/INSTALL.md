@@ -32,9 +32,19 @@ Check the device from Android: *Settings → About phone* shows the model, and `
 
 ## 3. Back up
 
-1. Back up photos and files. Unlocking wipes them.
-2. Optional, needs root (Magisk): `scripts/restore-device.sh backup` dumps `boot`, `dtbo` and `vbmeta` for both slots into `./backup/`, with checksums. It only reads; nothing is written to the phone.
-3. Note the firmware version you are running. OxygenOS full OTA packages and the LineageOS images for your device let you reinstall Android later.
+Unlocking wipes everything on the phone. Back up **before** step 4.
+
+1. **First, inside Android** (things a cable backup cannot reach without root): turn on Google backup for contacts, calendar, SMS and call history (*Settings → Google → Backup*), and use each app's own backup for chats (e.g. WhatsApp → *Chats → Chat backup*). Wait for them to finish.
+2. **Then over the cable:** phone unlocked (past the lock screen), USB debugging on, the "Allow USB debugging?" prompt accepted. In Git Bash:
+
+   ```sh
+   bash scripts/backup-phone.sh                  # into backup/phone-<model>-<date>/
+   bash scripts/backup-phone.sh /e/PhoneBackup   # or a folder of your choice
+   ```
+
+   It copies the whole internal storage (photos, videos, downloads, documents, music, `Android/media`), the APK files of your installed apps and the app list, then checks every file's size against the phone and writes `SHA256SUMS`. It only reads from the phone. Run it again with the same folder to fetch anything still missing. If `not-copied.txt` is not empty, those files have names Windows cannot store: rename them on the phone and re-run.
+3. Optional, needs root (Magisk): `scripts/restore-device.sh backup` dumps `boot`, `dtbo` and `vbmeta` for both slots into `./backup/`, with checksums. It only reads; nothing is written to the phone.
+4. Note the firmware version you are running. OxygenOS full OTA packages and the LineageOS images for your device let you reinstall Android later.
 
 ## 4. Unlock the bootloader (one time, wipes data)
 

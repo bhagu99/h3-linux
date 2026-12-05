@@ -16,15 +16,15 @@ PARTS=(boot dtbo vbmeta)
 
 backup() {
 	need adb sha256sum
-	adb get-state >/dev/null 2>&1 || die "no Android device over adb (enable USB debugging)"
-	adb shell 'su -c id' 2>/dev/null | grep -q 'uid=0' || \
+	adbx get-state >/dev/null 2>&1 || die "no Android device over adb (enable USB debugging)"
+	adbx shell 'su -c id' 2>/dev/null | grep -q 'uid=0' || \
 		die "root (su) is required to read partitions; without root, keep the stock/LineageOS image file you flashed instead"
 	mkdir -p "$BACKUP"
 	for p in "${PARTS[@]}"; do
 		for s in a b; do
 			f="$BACKUP/${p}_$s.img"
 			log "reading ${p}_$s (read-only dd on the phone)"
-			adb exec-out "su -c 'dd if=/dev/block/by-name/${p}_$s bs=1M 2>/dev/null'" > "$f"
+			adbx exec-out "su -c 'dd if=/dev/block/by-name/${p}_$s bs=1M 2>/dev/null'" > "$f"
 			[ -s "$f" ] || die "empty dump for ${p}_$s"
 		done
 	done

@@ -9,10 +9,10 @@ need adb
 find_python
 DEST="${H3_FIRMWARE_DIR:-$H3_ROOT/firmware}"
 MANIFEST="$H3_DEVICE_DIR/firmware-manifest.json"
-adb get-state >/dev/null 2>&1 || die "no Android device over adb"
+adbx get-state >/dev/null 2>&1 || die "no Android device over adb"
 
 has_root=0
-adb shell 'su -c id' 2>/dev/null | grep -q 'uid=0' && has_root=1
+adbx shell 'su -c id' 2>/dev/null | grep -q 'uid=0' && has_root=1
 
 # lines: <target path> <android glob>
 "$PYTHON" - "$MANIFEST" "$@" <<'EOF' |
@@ -29,9 +29,9 @@ EOF
 while read -r target glob; do
 	dir="$DEST/$(dirname "$target")"
 	mkdir -p "$dir"
-	files=$(adb shell "ls $glob 2>/dev/null" | tr -d '\r')
+	files=$(adbx shell "ls $glob 2>/dev/null" | tr -d '\r')
 	if [ -z "$files" ] && [ "$has_root" = 1 ]; then
-		files=$(adb shell "su -c 'ls $glob' 2>/dev/null" | tr -d '\r')
+		files=$(adbx shell "su -c 'ls $glob' 2>/dev/null" | tr -d '\r')
 	fi
 	if [ -z "$files" ]; then
 		warn "not found (or not readable without root): $glob"
@@ -43,9 +43,9 @@ while read -r target glob; do
 		name="$(basename "$f")" tname="$(basename "$target")"
 		[ "$name" = "${tname%.*}.mdt" ] && name="$tname"
 		if [ "$has_root" = 1 ]; then
-			adb exec-out "su -c 'cat $f'" > "$dir/$name"
+			adbx exec-out "su -c 'cat $f'" > "$dir/$name"
 		else
-			adb pull "$f" "$dir/$name" >/dev/null
+			adbx pull "$f" "$(host_path "$dir/$name")" >/dev/null
 		fi
 		[ -s "$dir/$name" ] && log "got $f -> $(dirname "$target")/$name" || warn "failed: $f"
 	done

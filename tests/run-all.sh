@@ -41,6 +41,7 @@ done'
 run "h3-guard" bash tests/test-h3-guard.sh
 run "h3-generate" bash tests/test-h3-generate.sh
 run "boot image self-test" bash tests/test-bootimg-selftest.sh
+run "backup-phone (fake adb)" bash tests/test-backup-phone.sh
 run "h3-diag emits valid JSON on this host" bash -c '
 sh diagnostics/h3-diag > /tmp/h3-diag.json && python3 -m json.tool /tmp/h3-diag.json >/dev/null && echo "ok   valid JSON"'
 run "phase1-acceptance accepts a complete (synthetic) OnePlus 7 Pro report" python3 tests/phase1-acceptance.py tests/fixtures/phase1-report-synthetic.json
