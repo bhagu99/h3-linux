@@ -24,6 +24,16 @@ jobs:
       - name: Host test suite
         run: bash tests/run-all.sh
 
+  tests-windows:
+    # Windows-native helpers (scripts/windows) with Windows PowerShell 5.1.
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Windows backup script (fake adb)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows/test-backup-phone.ps1
+
   kernel:
     uses: ./.github/workflows/build-kernel.yml
     with:

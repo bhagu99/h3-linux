@@ -35,7 +35,17 @@ Check the device from Android: *Settings → About phone* shows the model, and `
 Unlocking wipes everything on the phone. Back up **before** step 4.
 
 1. **First, inside Android** (things a cable backup cannot reach without root): turn on Google backup for contacts, calendar, SMS and call history (*Settings → Google → Backup*), and use each app's own backup for chats (e.g. WhatsApp → *Chats → Chat backup*). Wait for them to finish.
-2. **Then over the cable:** phone unlocked (past the lock screen), USB debugging on, the "Allow USB debugging?" prompt accepted. In Git Bash:
+2. **Then over the cable:** phone unlocked (past the lock screen), USB debugging on, the "Allow USB debugging?" prompt accepted.
+
+   **Windows (no bash needed):** double-click `scripts\windows\backup-phone.cmd`. It saves to `backup\phone-<model>-<date>\` in this folder. To choose the folder, run it from a Command Prompt instead:
+
+   ```bat
+   scripts\windows\backup-phone.cmd D:\PhoneBackup
+   ```
+
+   If `adb` is not installed, it offers to download Google's Platform-Tools (about 15 MB) into `%LOCALAPPDATA%\H3Linux` and only does so after you type `yes`.
+
+   **Linux / macOS / Git Bash:**
 
    ```sh
    bash scripts/backup-phone.sh                  # into backup/phone-<model>-<date>/
