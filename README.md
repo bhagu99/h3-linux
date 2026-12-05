@@ -44,7 +44,8 @@ inference/minimax-h3/      h3-generate: guarded sd-cli wrapper with RAM-aware we
 diagnostics/ benchmarks/   h3-diag (JSON hardware report), h3-bench (UFS, thermal, idle RAM)
 model-manager/             pinned model manifest (sizes + sha256)
 scripts/                   build-kernel, build-rootfs, build-inference, build-boot-image,
-                           temporary-boot, restore-device, extract-firmware, download-models, collect-report
+                           temporary-boot, restore-device, partitions (backup/restore all partitions),
+                           backup-phone, extract-firmware, download-models, collect-report; windows/ (.cmd)
 tests/                     host test suite, boot image verifier, Phase 1 acceptance evaluator
 docs/                      FEASIBILITY, PHASES, INSTALL (+ recovery), MEMORY
 ```

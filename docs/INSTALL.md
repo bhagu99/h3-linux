@@ -8,7 +8,7 @@
 
 * **Unlocking the bootloader erases all user data** on the phone. Back up first.
 * A temporary boot (`fastboot boot`) writes **nothing** to the phone. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s** (a forced restart needs a working Power button). The phone reboots into whatever was installed before.
-* H3 Linux never writes to modem, persist, EFS, calibration, `xbl`, `abl` or any other firmware partition.
+* H3 Linux never writes to modem, persist, EFS, calibration, `xbl`, `abl` or any other firmware partition on its own. The partition restore tool (section 7) writes one of them only when you name it, add `--critical` and type `restore critical`.
 * Battery and charging differ per device:
   * **OnePlus 6T:** the battery level is read from the fuel gauge (Phase 1 gate P1.7). The upstream Linux charger driver manages charging with the device tree's limits (1.8 A, 4.4 V); dash charging is not supported, so charging is slow.
   * **OnePlus 7 Pro:** Phase 1 has **no battery reading**, and the Linux charger driver is not used (charging stays under the bootloader's PMIC setup).
@@ -53,7 +53,7 @@ Unlocking wipes everything on the phone. Back up **before** step 4.
    ```
 
    It copies the whole internal storage (photos, videos, downloads, documents, music, `Android/media`), the APK files of your installed apps and the app list, then checks every file's size against the phone and writes `SHA256SUMS`. It only reads from the phone. Run it again with the same folder to fetch anything still missing (files already copied are not copied again). If `not-copied.txt` is not empty, those files have names Windows cannot store: rename them on the phone and re-run.
-3. Optional, needs root (Magisk): `scripts/restore-device.sh backup` dumps `boot`, `dtbo` and `vbmeta` for both slots into `./backup/`, with checksums. It only reads; nothing is written to the phone.
+3. A copy of every partition (the whole OS, plus the phone's IMEI and calibration data) needs root, which needs an unlocked bootloader. Unlocking erases only user data, so do it right after the unlock: see "Save all partitions" in step 4.
 4. Note the firmware version you are running. OxygenOS full OTA packages and the LineageOS images for your device let you reinstall Android later.
 
 ## 4. Unlock the bootloader (one time, wipes data)
@@ -63,6 +63,26 @@ Unlocking wipes everything on the phone. Back up **before** step 4.
 3. `adb reboot bootloader`
 4. `fastboot flashing unlock` (older OxygenOS: `fastboot oem unlock`), then confirm on the phone with the volume keys and Power.
 5. The phone wipes itself and reboots. Set up Android again.
+
+### Save all partitions (right after unlocking, before anything else)
+
+Unlocking leaves every partition except user data untouched, so this is the moment to save an image of each one: the Android system of both slots (`boot`, `dtbo`, `vbmeta`, `system`, `vendor`, …) and the partitions unique to your phone (`persist`, `modemst1`/`modemst2`, `fsg`: IMEI, Wi-Fi/Bluetooth addresses and sensor calibration, which no download can replace). Each one is saved as a raw `.img` file, the format `fastboot flash` writes back. (`.iso` is a CD/DVD format and does not apply to phone partitions.)
+
+Reading partitions needs root. Use either:
+
+* **A recovery booted temporarily (installs nothing):** download TWRP for your exact model (OnePlus 6T: *fajita*; OnePlus 7 Pro: *guacamole*) from its official site, `adb reboot bootloader`, then `fastboot boot twrp-….img`. Run the backup once its screen is up. If it asks to decrypt data, cancel: data is not needed.
+* **Or Magisk root in Android.** When the backup starts, accept the Magisk prompt that asks whether to grant root to the shell.
+
+Then, with the phone on the cable:
+
+* **Windows:** double-click `scripts\windows\backup-partitions.cmd` (needs [Python 3](https://www.python.org/downloads/)).
+* **Linux / macOS / Git Bash:** `python3 scripts/partitions.py backup`
+
+It saves to `backup\partitions-<model>-<serial>-<date>\`: one `.img` per partition, `partitions.json` (size and SHA-256 of each image) and `SHA256SUMS`. It only reads from the phone. Each image is checked against a checksum computed on the phone. If the cable drops, run it again with the same folder (`backup-partitions.cmd <folder>`) to continue.
+
+* Expect about 10–15 GB. `userdata` is skipped: it is the size of your storage, encrypted, and cannot be decrypted after an unlock. `--include-userdata` saves it anyway.
+* Partitions the running system is writing to (e.g. `metadata`, `misc`, logs) are reported as *changed while reading*. Run the backup from a recovery to get exact copies of those.
+* **Keep this folder private and keep two copies** (e.g. on an external drive). It holds your IMEI, and it can only be used on this phone. `scripts\windows\partitions.cmd verify` (or `python3 scripts/partitions.py verify`) re-checks every image.
 
 ## 5. Phase 1: temporary boot
 
@@ -93,7 +113,18 @@ The models (~25 GB) need a filesystem Linux can read. USB is device-mode only (n
 ## 7. Restoring Android
 
 * **After a temporary boot:** nothing to restore, just reboot.
-* **If boot/dtbo/vbmeta were changed** (only possible in later phases, never by Phase 1 tooling): `scripts/restore-device.sh restore` re-flashes your backed-up images for the current slot, after you type a confirmation. Without a backup, flash the stock or LineageOS images for your exact build with `fastboot`, or use a full OxygenOS OTA package from recovery.
+* **From your partition backup** ("Save all partitions", step 4): put the phone in fastboot mode (`adb reboot bootloader`, or the key combination in step 5), then:
+
+  | To restore | Windows | Linux / macOS |
+  |---|---|---|
+  | See what the backup holds | `scripts\windows\restore-partitions.cmd` | `python3 scripts/partitions.py list` |
+  | The Android system, both slots | `scripts\windows\restore-partitions.cmd os` | `python3 scripts/partitions.py restore os` |
+  | Chosen partitions | `… restore-partitions.cmd boot_a boot_b` | `… restore boot_a boot_b` |
+  | IMEI / calibration partitions (only to repair them) | `… restore-partitions.cmd persist modemst1 modemst2 --critical` | `… restore persist modemst1 modemst2 --critical` |
+
+  Add `--dry-run` to see what would be written first. Before writing anything, the tool checks each image against its SHA-256 and checks that the phone in fastboot mode has the serial number recorded in the backup. It then asks you to type `restore` (`restore critical` for device-unique or boot-firmware partitions). It never writes `userdata`. Afterwards: `fastboot reboot`. Some firmware partitions (e.g. `xbl`, `abl`) can only be written after `fastboot flashing unlock_critical`, and some not from fastboot at all. The tool reports any partition fastboot refused.
+* **If boot/dtbo/vbmeta were changed** (only possible in later phases, never by Phase 1 tooling): `scripts/restore-device.sh restore` re-flashes the images it saved for the current slot, or restore them from the partition backup as above. Without a backup, flash the stock or LineageOS images for your exact build with `fastboot`, or use a full OxygenOS OTA package from recovery.
+* **If the phone no longer reaches fastboot mode** (hard brick): OnePlus phones have an emergency download mode (EDL) that OnePlus's MSM Download Tool uses to reinstall stock firmware. That tool is not part of H3 Linux and erases the phone. Afterwards, the device-unique partitions can be put back from your backup with `--critical`.
 * Relocking the bootloader (`fastboot flashing lock`) wipes data again. Only relock on fully stock, unmodified firmware.
 
 ## 8. Firmware for later phases

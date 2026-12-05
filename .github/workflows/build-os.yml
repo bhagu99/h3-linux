@@ -33,6 +33,8 @@ jobs:
       - name: Windows backup script (fake adb)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows/test-backup-phone.ps1
+      - name: Partition backup and restore (fake adb and fastboot)
+        run: python tests/test-partitions.py
 
   kernel:
     uses: ./.github/workflows/build-kernel.yml
