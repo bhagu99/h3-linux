@@ -41,6 +41,17 @@ Procedure: `scripts/temporary-boot.sh`, wait 60 s, then `scripts/collect-report.
 
 Also record: `h3-bench storage` (UFS sequential and random read) and `h3-bench thermal 300`.
 
+### Measured on a OnePlus 6T (2026-12-18, hand-patched image, not yet the CI image)
+
+Phase 1 gates P1.1–P1.7 passed and T1 was met (332 MiB) on an image built by CI at 2848f8a with two init scripts replaced by hand. The status stays **unverified** until an unmodified CI image passes.
+
+* Storage, `/dev/sda`, read-only: 170 MB/s sequential (1 MiB, QD1), 21,389 IOPS random 4 KiB (4 jobs).
+* Thermal, 300 s of 8-core load with no supervisor: hottest sensor 37 °C → peak 98.8 °C, 94–95 °C sustained (median 94.6 °C). The CPU zones rise about 40 °C in the first 2 s.
+* Why it levels near 95 °C: this kernel's device tree gives the CPU thermal zones no cooling devices. Throttling is left to the chip's hardware limiter (LMh), which the device tree sets to act at 95 °C and release at 94.5 °C. That matches the measurement, and the limiter's interrupt fired, but the lowered clock was not observed directly (`scaling_cur_freq` stayed at maximum). Critical shutdown is at 110 °C.
+* `h3-guard` wrapping the same load for 60 s (balanced profile: pause 85 °C, resume 75 °C): the load was paused and resumed about every 2 s, sampled peak 86.7 °C, and it finished normally. So work run under `h3-guard` stays near 85 °C; work run without it goes to 95 °C+.
+* Because of that, `h3-bench thermal` now stops the load at the profile's `GUARD_TEMP_KILL_MC` (checked on the phone with a 70 °C limit).
+* Open: `h3-guard` measures free storage on `/`, which is 0 MB on the initramfs, so the default limits end any wrapped job with "free storage below limit" until `/data` exists (the test above set `storage_min_free_mb=0`).
+
 ## Phase 2: Hardware initialization
 
 | Gate | Criterion |

@@ -2,7 +2,8 @@
 # h3-bench: measured hardware benchmarks for H3 Linux.
 #
 #   h3-bench storage [DEVICE] [RUNTIME_S]   UFS sequential + random read (fio)
-#   h3-bench thermal [SECONDS]              sustained 8-core load: temps, clocks
+#   h3-bench thermal [SECONDS]              sustained 8-core load: temps, clocks;
+#                                           stops early at the temperature limit
 #   h3-bench idle                           idle RAM (wraps h3-diag)
 #   h3-bench all
 #
@@ -22,6 +23,19 @@ meta() {
 
 hottest() {
 	for z in /sys/class/thermal/thermal_zone*; do cat "$z/temp" 2>/dev/null; done | sort -rn | head -n1
+}
+
+# Temperature at which the thermal benchmark stops itself: the active
+# profile's GUARD_TEMP_KILL_MC (the limit h3-guard kills a job at), or
+# H3_BENCH_TEMP_LIMIT_MC. Without this the load runs on until the chip's own
+# limiter acts (measured on a OnePlus 6T: 98.8 C peak, 94-95 C sustained).
+temp_limit() {
+	if [ -n "${H3_BENCH_TEMP_LIMIT_MC:-}" ]; then echo "$H3_BENCH_TEMP_LIMIT_MC"; return; fi
+	conf="${H3_PROFILE_DIR:-/etc/h3/profiles}/$(cat /run/h3/profile 2>/dev/null || echo balanced).conf"
+	GUARD_TEMP_KILL_MC=""
+	# shellcheck disable=SC1090
+	[ -r "$conf" ] && . "$conf"
+	echo "${GUARD_TEMP_KILL_MC:-95000}"
 }
 
 largest_disk() {
@@ -58,9 +72,14 @@ bench_thermal() {
 	cols=$(for p in /sys/devices/system/cpu/cpufreq/policy*; do printf ',%s_khz' "$(basename "$p")"; done)
 	echo "t_s,hottest_mc$cols" > "$csv"
 	start_temp=$(hottest)
+	limit=$(temp_limit)
+	if [ "$start_temp" -ge "$limit" ]; then
+		echo "h3-bench: already at $start_temp mC, limit $limit mC: not starting" >&2
+		return 1
+	fi
 	stress-ng --cpu 8 --timeout "${secs}s" --metrics-brief > "$OUT/thermal-$TS.stress-ng.txt" 2>&1 &
 	sp=$!
-	t=0 max=0 first_throttle=null
+	t=0 max=0 first_throttle=null stopped=null
 	while kill -0 "$sp" 2>/dev/null; do
 		temp=$(hottest)
 		freqs=""
@@ -72,13 +91,19 @@ bench_thermal() {
 		done
 		echo "$t,$temp$freqs" >> "$csv"
 		[ "$temp" -gt "$max" ] && max=$temp
+		if [ "$temp" -ge "$limit" ]; then
+			stopped=$t
+			echo "h3-bench: $temp mC reached the limit of $limit mC after $t s: stopping the load" >&2
+			kill "$sp" 2>/dev/null || true
+			break
+		fi
 		[ "$throttled" = 1 ] && [ "$first_throttle" = null ] && [ "$t" -ge 4 ] && first_throttle=$t
-		sleep 2; t=$((t + 2))
+		sleep 1; t=$((t + 1))
 	done
 	wait "$sp" || true
 	f="$OUT/thermal-$TS.json"
-	printf '{"benchmark":"thermal",%s,"duration_s":%s,"start_hottest_mc":%s,"max_hottest_mc":%s,"end_hottest_mc":%s,"first_clock_drop_s":%s,"trace_csv":"%s","note":"first_clock_drop_s = first sample (after 4 s) where any cluster ran below 95%% of its hardware max: throttling or governor choice"}\n' \
-		"$(meta)" "$secs" "$start_temp" "$max" "$(hottest)" "$first_throttle" "$csv" > "$f"
+	printf '{"benchmark":"thermal",%s,"duration_s":%s,"temp_limit_mc":%s,"stopped_at_limit_s":%s,"start_hottest_mc":%s,"max_hottest_mc":%s,"end_hottest_mc":%s,"first_clock_drop_s":%s,"trace_csv":"%s","note":"first_clock_drop_s = first sample (after 4 s) where any cluster ran below 95%% of its hardware max: throttling or governor choice"}\n' \
+		"$(meta)" "$secs" "$limit" "$stopped" "$start_temp" "$max" "$(hottest)" "$first_throttle" "$csv" > "$f"
 	echo "thermal: $(cat "$f")"
 }
 

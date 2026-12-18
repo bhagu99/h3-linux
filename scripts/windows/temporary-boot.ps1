@@ -127,6 +127,8 @@ Write-Host "About to run: fastboot boot $Image"
 Write-Host "  * RAM-only: nothing is flashed, the current slot ($slot) is untouched."
 Write-Host '  * If the phone stays in fastboot mode after "Booting OKAY", the dtbo'
 Write-Host '    partition of this slot is in the way: docs\INSTALL.md, "Prepare a slot".'
+Write-Host '    If you prepared a slot before, the bootloader may have left it: run'
+Write-Host '    "fastboot set_active <prepared slot>", "fastboot reboot bootloader", retry.'
 Write-Host '  * H3 Linux Phase 1 is experimental and unverified on hardware.'
 Write-Host '  * The screen may stay black or show the bootloader splash (the OnePlus 6T'
 Write-Host '    should show the kernel console): the sign of life is a new USB network'

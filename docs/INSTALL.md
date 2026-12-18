@@ -97,6 +97,8 @@ It saves to `backup\partitions-<model>-<serial>-<date>\`: one `.img` per partiti
    ```
 
    From now on a normal restart ends in fastboot mode instead of Android, until you switch back: `fastboot set_active b`, then `fastboot reboot`.
+
+   **Repeat `fastboot set_active a` and `fastboot reboot bootloader` before every later H3 boot.** H3 Linux never marks the slot as booted successfully, so after a few restarts the bootloader marks it unbootable and returns to the Android slot by itself (seen on the 6T: the phone then starts Android, or `fastboot boot` stays in fastboot again). A second `fastboot boot` in the same fastboot session fails with "Load Error": restart the bootloader first.
 3. Phone into fastboot mode, with Android running and USB debugging on: `adb reboot bootloader`. Or with the keys, from power off:
    * **OnePlus 6T:** hold **Volume Up + Power**.
    * **OnePlus 7 Pro:** hold **Volume Up + Volume Down + Power**.
