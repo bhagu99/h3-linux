@@ -95,7 +95,7 @@ P3.2 (2026-12-19): **met.** Image from CI run 50377243040 (Mesa 26.0.1 with the 
 
 First P3.4 numbers, from `vulkaninfo` (not yet from a benchmark): one device-local heap of 4.00 GiB (budget 3.60 GiB); `maxMemoryAllocationSize` 0xffffffff (4 GiB − 1); `maxBufferSize` 4 GiB; `maxStorageBufferRange` 128 MiB; `shaderFloat16` and `shaderInt8` true, `storageBuffer16BitAccess` false. The 4 GiB heap and the 128 MiB storage-buffer range are the limits that matter for H3: its denoiser file is 6.7 GB (docs/MEMORY.md), so the whole denoiser cannot sit in GPU memory at once.
 
-Bootloader limit found on the way: the 6T's bootloader starts a 35.7 MB ramdisk but not a 46.5 MB or 54.9 MB one (it answers "Booting OKAY" and returns to fastboot). `BOOT_RAMDISK_MAX` in `device/oneplus-fajita/bootimg.conf` now makes the build fail above the largest size known to work.
+Bootloader limit found on the way: the 6T's bootloader starts a 35.7 MB ramdisk but not a 46.5 MB or 54.9 MB one (it answers "Booting OKAY" and returns to fastboot). `device/oneplus-fajita/bootimg.conf` records both sizes; the build warns above the largest size known to work and fails at the smallest known not to.
 
 ## Phase 4: Small LLM inference
 P4.1: a small quantized model (for example Qwen3-0.6B Q4) produces deterministic output matching a desktop reference with the same seed, on CPU and (if P3 passed) Vulkan. P4.2: tokens/s measured.

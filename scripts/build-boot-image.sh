@@ -40,11 +40,15 @@ python3 "$H3_ROOT/tests/verify-bootimg.py" "$OUT" \
 	--dtb "$DTB" --json "$OUT.json" --device "$H3_DEVICE"
 
 rsize=$(stat -c %s "$RAMDISK")
-if [ -n "${BOOT_RAMDISK_MAX:-}" ] && [ "$rsize" -gt "$BOOT_RAMDISK_MAX" ]; then
-	die "ramdisk is $rsize bytes; the largest this phone's bootloader is known to start is" \
-		"$BOOT_RAMDISK_MAX (see $H3_DEVICE_DIR/bootimg.conf). Remove something from the image."
+if [ -n "${BOOT_RAMDISK_KNOWN_BAD:-}" ] && [ "$rsize" -ge "$BOOT_RAMDISK_KNOWN_BAD" ]; then
+	die "ramdisk is $rsize bytes; this phone's bootloader does not start $BOOT_RAMDISK_KNOWN_BAD" \
+		"(see $H3_DEVICE_DIR/bootimg.conf). Remove something from the image."
 fi
-log "ramdisk: $rsize bytes${BOOT_RAMDISK_MAX:+ (limit $BOOT_RAMDISK_MAX)}"
+if [ -n "${BOOT_RAMDISK_KNOWN_GOOD:-}" ] && [ "$rsize" -gt "$BOOT_RAMDISK_KNOWN_GOOD" ]; then
+	warn "ramdisk is $rsize bytes, above the largest size known to boot on this phone" \
+		"($BOOT_RAMDISK_KNOWN_GOOD). It may not start: test it, then update bootimg.conf."
+fi
+log "ramdisk: $rsize bytes"
 size=$(stat -c %s "$OUT")
 if [ "$size" -gt "$BOOT_PARTITION_SIZE" ]; then
 	warn "boot.img is $size bytes, larger than the boot partition ($BOOT_PARTITION_SIZE)." \
