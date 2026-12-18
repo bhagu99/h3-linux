@@ -50,7 +50,15 @@ Phase 1 gates P1.1–P1.7 passed and T1 was met (332 MiB) on an image built by C
 * Why it levels near 95 °C: this kernel's device tree gives the CPU thermal zones no cooling devices. Throttling is left to the chip's hardware limiter (LMh), which the device tree sets to act at 95 °C and release at 94.5 °C. That matches the measurement, and the limiter's interrupt fired, but the lowered clock was not observed directly (`scaling_cur_freq` stayed at maximum). Critical shutdown is at 110 °C.
 * `h3-guard` wrapping the same load for 60 s (balanced profile: pause 85 °C, resume 75 °C): the load was paused and resumed about every 2 s, sampled peak 86.7 °C, and it finished normally. So work run under `h3-guard` stays near 85 °C; work run without it goes to 95 °C+.
 * Because of that, `h3-bench thermal` now stops the load at the profile's `GUARD_TEMP_KILL_MC` (checked on the phone with a 70 °C limit).
-* Open: `h3-guard` measures free storage on `/`, which is 0 MB on the initramfs, so the default limits end any wrapped job with "free storage below limit" until `/data` exists (the test above set `storage_min_free_mb=0`).
+* `h3-guard` checks free storage on `/` unless told otherwise, and the RAM root has 0 MB free, so a command wrapped by hand needs `-s storage_path=DIR` or `-s storage_min_free_mb=0` (the test above used the latter). `h3-generate` already passes its output folder. The boot-time sensor monitor now has this limit switched off.
+
+Second boot (2026-12-19), CI image from 2848f8a repacked with the five scripts changed since (`S01h3-early`, `S05h3-zram`, `S10h3-usb`, `h3-diag`, `h3-bench`), reports collected with the unmodified `collect-report.ps1`: Phase 1 **ACCEPTED** by `tests/phase1-acceptance.py`, T1 339 MiB. USB link about 20 s after `fastboot boot`. With the cursor hidden there were 0 "vblank wait timed out" warnings after 87 s and the load average was 0.31 (first boot: one warning every 1.3 s, load 1.0). Still not a CI-built image.
+
+First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
+
+* P2.1 battery, one comparison at full charge: Android two minutes before the boot read 100 %, 4339 mV, 29.7 °C; H3 Linux (`bq27411-0`) read 100 %, 4339 mV, 29.6 °C. A comparison while discharging is still to do.
+* P2.4 touch: the `Synaptics S3706B` input device is present and `evtest` is installed; no touch events recorded yet.
+* P2.3 Wi-Fi: all four remote processors are `offline` and their firmware files are missing, as expected before firmware extraction.
 
 ## Phase 2: Hardware initialization
 

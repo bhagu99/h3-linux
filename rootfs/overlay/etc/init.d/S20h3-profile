@@ -6,10 +6,12 @@ case "$1" in
 start)
 	h3-profile set "${H3_PROFILE:-balanced}"
 	# Monitor mode only records sensor state to tmpfs (no storage writes);
-	# jobs get their own supervising h3-guard instance.
+	# jobs get their own supervising h3-guard instance. The free-storage
+	# limit is off here: the RAM root has 0 MB free by design, and h3-generate
+	# points its own guard at the output folder.
 	start-stop-daemon -S -q -b -m -p /run/h3/guard-monitor.pid -x /usr/bin/h3-guard -- \
 		--monitor -c "/etc/h3/profiles/${H3_PROFILE:-balanced}.conf" \
-		-s interval_ms=5000 -S /run/h3/sensors.json
+		-s interval_ms=5000 -s storage_min_free_mb=0 -S /run/h3/sensors.json
 	;;
 stop)
 	start-stop-daemon -K -q -p /run/h3/guard-monitor.pid
