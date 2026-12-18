@@ -9,10 +9,10 @@ Status key: **built** = the code exists and CI builds it · **unverified** = not
 
 | Phase | Status |
 |---|---|
-| 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI image, report `20261219-011834`). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
-| 2 Hardware init | 6T: touch (P2.4) and Wi-Fi scan (P2.3) **met**; storage (P2.2, manual mount) and swap on storage (P2.5) **met**; battery readings match Android at one point, recharging not seen; mounting `/data` automatically at boot is untested. 7 Pro: battery monitoring patch written (unverified). |
-| 3 GPU | 7 Pro: DTS patch. 6T: GPU already enabled upstream. Both: Mesa Turnip Buildroot patch, firmware extraction written (unverified) |
-| 4 Small LLM on CPU | engine package builds in CI (`build-inference.yml`); no device run |
+| 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI images; latest report `20261219-042917`, CI run 50397280788, the first image built for a CPU without dot product). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
+| 2 Hardware init | 6T: touch (P2.4), Wi-Fi scan (P2.3), storage with automatic mount (P2.2) and swap on storage (P2.5) **met**; battery readings match Android at one point, recharging not seen. 7 Pro: battery monitoring patch written (unverified). |
+| 3 GPU | 6T: GPU starts (P3.1) and Vulkan lists Turnip (P3.2): **met**. Vulkan compute correctness (P3.3): **not met**; ggml refuses the Adreno 630 on stock Mesa, and with the missing feature forced on it gives wrong results and hangs the GPU. P3.4: limits recorded, no GPU throughput figure. Inference is CPU-only on the 6T until this changes. 7 Pro: DTS patch (unverified); the same Mesa limit applies to its Adreno 640. |
+| 4 Small LLM on CPU | 6T: **met on CPU** with one stated limit (2026-12-19). Greedy output is byte-identical to the x86-64 desktop reference; seeded sampling is repeatable on the phone but differs from the desktop. Speed measured. Vulkan part not applicable (P3.3 not met). |
 | 5 Image generation | not started |
 | 6 H3 validation | not started |
 | 7 Memory optimization | wrappers written (`h3-generate`, `h3-swap`, `h3-guard`); not measured |
@@ -101,8 +101,42 @@ Bootloader limit found on the way: the 6T's bootloader starts a 35.7 MB ramdisk 
 
 P3.3 (2026-12-19): **not met on the stock driver.** ggml's `test-backend-ops` (built by CI run 50385080281 from the ggml inside the pinned stable-diffusion.cpp) was run on the phone under `h3-guard` with `-b Vulkan0`. It stopped before the first test: `ggml_vulkan: device Vulkan0 does not support 16-bit storage`, then `Unsupported device`. ggml's Vulkan backend refuses every device without the Vulkan feature `storageBuffer16BitAccess` (the same check is in the pinned llama.cpp, `ggml-vulkan.cpp`). Mesa 26.0.1 sets that feature from `storage_16bit` in `src/freedreno/common/freedreno_devices.py`, which is on for the a650 generation and later and off for the Adreno 630 (`a6xx_gen1`) and the Adreno 640 (`a6xx_gen2`). So with this Mesa neither the OnePlus 6T nor the 7 Pro can use ggml's Vulkan backend, for stable-diffusion.cpp or llama.cpp. `sd-cli --list-devices` still lists `Vulkan0`; listing does not run this check.
 
+P3.3, experiment with the feature forced on (2026-12-19): **failed.** Branch `exp-a630-16bit` carries a one-line Mesa patch (`buildroot/experiments/a630-16bit`) that sets `storage_16bit` for the Adreno 630; CI run 50397274476 built the image. On it `vulkaninfo` reports `storageBuffer16BitAccess = true` and `test-backend-ops test -b Vulkan0` starts. Before it stopped it had printed 2,718 cases OK, 1,872 FAIL and 1,276 "not supported". The failures are 997 results outside tolerance, 780 NaN, 92 infinities and 3 buffer-overrun sentinels, across many operations (CONV_2D, SET_ROWS, GET_ROWS, CONT, MUL, POOL_1D, POOL_2D, ADD, the activation functions), for 32-bit float cases as well as 16-bit ones. It ended with `vk::DeviceLostError`; the kernel logged a GPU hang check and recovery naming the test. The patch is not merged and must not be used for real work. Whether the 32-bit failures come from the patch or would also occur without it cannot be told apart here, because ggml will not start without the feature.
+
+P3.4: no GPU matmul throughput was measured, since no correct GPU result exists to time. The `vulkaninfo` limits above stand.
+
+Consequence for later phases on the 6T: inference runs on the CPU. Ways this could change, none tried: a newer Mesa, a ggml change that drops the 16-bit storage requirement, or a different Vulkan compute path.
+
+CPU instruction set, found on the way (2026-12-19): the 6T's Kryo 385 cores do not have the dot-product instructions (`/proc/cpuinfo` lists `fphp asimdhp asimdrdm atomics lrcpc`, no `asimddp`). The image had been built for GCC's `cortex-a75.cortex-a55`, which turns them on; `llama-completion` died with "Illegal instruction" at the first token. The system is now built for the ARMv8.0 baseline (`BR2_cortex_a72_a53`) and ggml for `armv8.2-a+fp16+rcpc` (`BR2_PACKAGE_H3_GGML_ARM_ARCH` in `device/oneplus-fajita/buildroot.config`). Image from CI run 50397280788: Phase 1 accepted again (report `20261219-042917`, idle RAM 372 MiB, over the T1 target), `/data` mounted at boot, Turnip listed.
+
 ## Phase 4: Small LLM inference
 P4.1: a small quantized model (for example Qwen3-0.6B Q4) produces deterministic output matching a desktop reference with the same seed, on CPU and (if P3 passed) Vulkan. P4.2: tokens/s measured.
+
+### Measured on a OnePlus 6T (2026-12-19)
+
+Setup: llama.cpp release b13467 (Buildroot package `h3-llama-cpp`, tools from CI run 50397158624), model `Qwen3-0.6B-Q4_K_M.gguf` (397 MB, Apache-2.0, checksum pinned in `versions.lock`) on `/data`, 4 threads, CPU only. The check is `benchmarks/h3-llm-check`: two prompts, 48 tokens each, seed 42, once greedy (temperature 0) and once with the default samplers at temperature 0.8; every case runs twice. The desktop reference is the same script on x86-64 in GitHub Actions (`llm-reference.yml`, run 50391562247, Intel Xeon 6975P-C).
+
+P4.1 on CPU: **met for greedy decoding, not for seeded sampling.**
+
+| Case | Repeatable on the phone | Same bytes as the desktop |
+|---|---|---|
+| greedy, prompt A | yes | **yes** |
+| greedy, prompt B | yes | **yes** |
+| seeded (0.8), prompt A | yes | no |
+| seeded (0.8), prompt B | yes | no |
+
+The seeded outputs are sensible text on both machines and start to differ after the first words. Sampling picks among close probabilities, and ARM and x86 round floating-point sums differently, so a seed fixes the output on one machine and not across the two. The same four checksums came out again on the rebuilt OS image.
+
+P4.1 on Vulkan: not run (P3.3 not met).
+
+P4.2, tokens per second on the phone's CPU, 4 threads:
+
+| Measurement | Prompt processing | Generation |
+|---|---|---|
+| Short runs inside the check (5 to 7 prompt tokens, 47 generated) | 36.5 | 12.0 to 16.3 |
+| `llama-bench` under `h3-guard` (512 prompt tokens, 128 generated, 5 repetitions) | 18.3 ± 0.4 | 11.7 ± 0.6 |
+
+The `llama-bench` figures include the guard's thermal pauses: it paused and resumed the job about 54 times at the 85 °C pause limit, so they are the sustained, guarded speed and not the peak. The same benchmark on the desktop reference: 545 and 45 tokens per second. Threads were not pinned to the fast cores.
 
 ## Phase 5: Image generation
 P5.1: `sd-cli` generates a 512×512 image with a small SD model on the device. P5.2: the output looks the same as a desktop run with the same seed, by perceptual comparison. Time and peak RSS recorded.
