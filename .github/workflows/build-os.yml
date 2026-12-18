@@ -33,6 +33,9 @@ jobs:
       - name: Windows backup script (fake adb)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows/test-backup-phone.ps1
+      - name: Windows boot helpers (fake fastboot, local report server)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows/test-boot-helpers.ps1
       - name: Partition backup and restore (fake adb and fastboot)
         run: python tests/test-partitions.py
 

@@ -1,6 +1,7 @@
 """Fake fastboot for tests/test-partitions.py: one phone (serial
 $FAKE_FB_SERIAL, default SER123, bootloader unlocked unless FAKE_FB_LOCKED).
-`flash` records "<partition> <sha256 of the image>" in $FAKE/flash.log.
+`flash` records "<partition> <sha256 of the image>" in $FAKE/flash.log, and
+`boot` records "boot <sha256>" there (FAKE_FB_REJECT makes it fail).
 Like the real tool, getvar answers on stderr."""
 import hashlib
 import os
@@ -15,6 +16,18 @@ def main(argv):
     elif argv[:2] == ["getvar", "unlocked"]:
         sys.stderr.write("unlocked: %s\nFinished. Total time: 0.001s\n"
                          % ("no" if os.environ.get("FAKE_FB_LOCKED") else "yes"))
+    elif argv[0] == "getvar" and len(argv) == 2:
+        val = {"product": "sdm845", "current-slot": "b"}.get(argv[1], "")
+        sys.stderr.write("%s: %s\nFinished. Total time: 0.001s\n" % (argv[1], val))
+    elif argv[0] == "boot":
+        if os.environ.get("FAKE_FB_REJECT"):
+            sys.stderr.write("FAILED (remote: 'dtb not found')\n")
+            return 1
+        with open(argv[1], "rb") as f:
+            h = hashlib.sha256(f.read()).hexdigest()
+        with open(os.path.join(F, "flash.log"), "a") as f:
+            f.write("boot %s\n" % h)
+        sys.stderr.write("Sending 'boot.img' OKAY\nBooting OKAY\n")
     elif argv[0] == "flash":
         with open(argv[2], "rb") as f:
             h = hashlib.sha256(f.read()).hexdigest()

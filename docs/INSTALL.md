@@ -7,7 +7,7 @@
 ## 1. What can go wrong, and what cannot
 
 * **Unlocking the bootloader erases all user data** on the phone. Back up first.
-* A temporary boot (`fastboot boot`) writes **nothing** to the phone. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s** (a forced restart needs a working Power button). The phone reboots into whatever was installed before.
+* A temporary boot (`fastboot boot`) writes **nothing** to the phone. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s** (OnePlus 6T: **Power + Volume Up** for 10–15 s; a forced restart needs working buttons). The phone reboots into whatever was installed before.
 * H3 Linux never writes to modem, persist, EFS, calibration, `xbl`, `abl` or any other firmware partition on its own. The partition restore tool (section 7) writes one of them only when you name it, add `--critical` and type `restore critical`.
 * Battery and charging differ per device:
   * **OnePlus 6T:** the battery level is read from the fuel gauge (Phase 1 gate P1.7). The upstream Linux charger driver manages charging with the device tree's limits (1.8 A, 4.4 V); dash charging is not supported, so charging is slow.
@@ -92,6 +92,7 @@ It saves to `backup\partitions-<model>-<serial>-<date>\`: one `.img` per partiti
    * **OnePlus 7 Pro:** hold **Volume Up + Volume Down + Power**.
 3. `scripts/temporary-boot.sh path/to/boot.img` (default `out/boot.img`). It checks the image against `boot.img.json`, names the phone the image is for, shows the device's product, slot and unlock state, then asks you to type `boot`.
 4. On the **OnePlus 6T** the kernel console should appear on the screen (unverified). On the **OnePlus 7 Pro** the screen may stay on the boot splash. On both, within ~30–60 s a USB network adapter (RNDIS) appears on the computer, and the computer gets `172.16.42.2` by DHCP.
+   **Windows (no bash needed):** `scripts\windows\temporary-boot.cmd path\to\boot.img` does the same checks, and `scripts\windows\collect-report.cmd` is the Windows version of the next step. If `fastboot devices` shows nothing while the phone displays the fastboot screen, the Windows fastboot driver is missing: in Device Manager, update the driver of the *Android* device with Google's USB Driver (*Have Disk…* → `android_winusb.inf` → *Android Bootloader Interface*).
 5. Collect the evidence: `scripts/collect-report.sh`. It downloads `idle-report.json`, `dmesg-boot.txt` and the sensor snapshot into `out/device-reports/<time>/` and prints the Phase 1 acceptance result.
 6. Optional shell: `telnet 172.16.42.1` (root, no password, reachable only over the USB cable). Try `h3-diag --text`, `h3-profile status`, `h3-bench storage`.
 7. To leave: run `reboot` in the shell, or hold Power ~10 s.
