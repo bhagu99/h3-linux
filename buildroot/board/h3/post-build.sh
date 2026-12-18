@@ -22,6 +22,7 @@ fi
 # Device-side tools shipped as scripts.
 install -D -m 0755 "$H3_ROOT/diagnostics/h3-diag"           "$TARGET/usr/bin/h3-diag"
 install -D -m 0755 "$H3_ROOT/benchmarks/h3-bench"           "$TARGET/usr/bin/h3-bench"
+install -D -m 0755 "$H3_ROOT/benchmarks/h3-llm-check"      "$TARGET/usr/bin/h3-llm-check"
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-profile"     "$TARGET/usr/bin/h3-profile"
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-swap"        "$TARGET/usr/bin/h3-swap"
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-storage"     "$TARGET/usr/bin/h3-storage"

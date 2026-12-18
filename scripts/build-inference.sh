@@ -20,7 +20,7 @@ O="$H3_BUILD/buildroot/output"
 STAGE="$H3_BUILD/inference-pkg"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/usr/bin" "$STAGE/usr/share/h3/licenses"
-for b in sd-cli sd-server h3-guard h3-generate; do
+for b in sd-cli sd-server llama-completion llama-bench h3-guard h3-generate h3-llm-check; do
 	[ -x "$O/target/usr/bin/$b" ] || die "$b missing from the target rootfs"
 	cp "$O/target/usr/bin/$b" "$STAGE/usr/bin/"
 done
@@ -33,8 +33,10 @@ cp "$H3_ROOT/LICENSE" "$STAGE/usr/share/h3/licenses/h3-linux.LICENSE"
 sdsrc="$(ls -d "$O"/build/stable-diffusion-cpp-*/ | head -n1)"
 cp "$sdsrc/LICENSE" "$STAGE/usr/share/h3/licenses/stable-diffusion.cpp.LICENSE"
 [ -f "$sdsrc/ggml/LICENSE" ] && cp "$sdsrc/ggml/LICENSE" "$STAGE/usr/share/h3/licenses/ggml.LICENSE"
+llsrc="$(ls -d "$O"/build/llama-cpp-*/ | head -n1)"
+cp "$llsrc/LICENSE" "$STAGE/usr/share/h3/licenses/llama.cpp.LICENSE"
 cp "$H3_ROOT/model-manager/models.json" "$STAGE/usr/share/h3/models.json"
-printf 'SDCPP_COMMIT=%s\nVULKAN=%s\n' "$SDCPP_COMMIT" "${H3_INFERENCE_VULKAN:-0}" > "$STAGE/usr/share/h3/inference-build"
+printf 'SDCPP_COMMIT=%s\nLLAMACPP_COMMIT=%s\nVULKAN=%s\n' "$SDCPP_COMMIT" "$LLAMACPP_COMMIT" "${H3_INFERENCE_VULKAN:-0}" > "$STAGE/usr/share/h3/inference-build"
 
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(commit_epoch "$H3_BUILD/buildroot/src")" \
 	-C "$STAGE" -czf "$H3_OUT/h3-inference.tar.gz" .

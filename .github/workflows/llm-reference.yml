@@ -1,0 +1,72 @@
+name: llm-reference
+
+# Desktop reference for the Phase 4 check (docs/PHASES.md, P4.1): builds the
+# pinned llama.cpp for x86-64, fetches the pinned test model and runs
+# benchmarks/h3-llm-check on the CPU. The phone's results are compared with
+# the artifact this uploads.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - benchmarks/h3-llm-check
+      - .github/workflows/llm-reference.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake git wget
+
+      - name: Build llama.cpp at the pinned commit
+        run: |
+          . ./versions.lock
+          git init -q llama.cpp
+          git -C llama.cpp fetch -q --depth 1 "$LLAMACPP_GIT" "$LLAMACPP_COMMIT"
+          git -C llama.cpp checkout -q FETCH_HEAD
+          cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF \
+            -DGGML_OPENMP=OFF -DGGML_VULKAN=OFF
+          cmake --build llama.cpp/build -j"$(nproc)" --target llama-completion llama-bench
+
+      - name: Fetch the pinned test model
+        run: |
+          . ./versions.lock
+          mkdir -p model
+          wget -q -O model/test.gguf "$LLM_TEST_MODEL_URL"
+          [ "$(stat -c %s model/test.gguf)" = "$LLM_TEST_MODEL_SIZE" ]
+          echo "$LLM_TEST_MODEL_SHA256  model/test.gguf" | sha256sum -c -
+
+      - name: Run the check
+        run: |
+          bin="$(find llama.cpp/build -type f -name llama-completion -perm -u+x | head -n1)"
+          H3_LLM_BIN="$bin" sh benchmarks/h3-llm-check run model/test.gguf out/llm-reference cpu
+          grep -m1 'model name' /proc/cpuinfo | tee out/llm-reference/cpu.txt
+          for f in out/llm-reference/*.1.txt; do echo "--- $f"; cat "$f"; echo; done
+
+      - name: Timing (informational)
+        run: |
+          bin="$(find llama.cpp/build -type f -name llama-bench -perm -u+x | head -n1)"
+          "$bin" -m model/test.gguf -t 4 -ngl 0 -o json > out/llm-reference/bench.json || true
+          cat out/llm-reference/bench.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: llm-reference
+          path: out/llm-reference
+          retention-days: 30

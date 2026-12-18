@@ -1,0 +1,56 @@
+################################################################################
+#
+# llama-cpp
+#
+################################################################################
+
+# Keep in sync with LLAMACPP_COMMIT in versions.lock (release tag b13467).
+LLAMA_CPP_VERSION = ef5421c58de4dc8a16d43b920701f5e83589621c
+LLAMA_CPP_SITE = https://github.com/ggml-org/llama.cpp.git
+LLAMA_CPP_SITE_METHOD = git
+LLAMA_CPP_LICENSE = MIT
+LLAMA_CPP_LICENSE_FILES = LICENSE
+LLAMA_CPP_SUPPORTS_IN_SOURCE_BUILD = NO
+
+# Offline device: no TLS/download support, no server. Static libraries so the
+# two tools are self-contained and can also be copied to /data on their own.
+# CPU features come from the Buildroot toolchain wrapper (see
+# stable-diffusion-cpp.mk), so ggml's native CPU detection is disabled.
+LLAMA_CPP_CONF_OPTS = \
+	-DBUILD_SHARED_LIBS=OFF \
+	-DLLAMA_BUILD_TOOLS=ON \
+	-DLLAMA_BUILD_TESTS=OFF \
+	-DLLAMA_BUILD_EXAMPLES=OFF \
+	-DLLAMA_BUILD_SERVER=OFF \
+	-DLLAMA_BUILD_APP=OFF \
+	-DLLAMA_OPENSSL=OFF \
+	-DGGML_NATIVE=OFF \
+	-DGGML_OPENMP=OFF
+
+ifeq ($(BR2_PACKAGE_LLAMA_CPP_VULKAN),y)
+LLAMA_CPP_DEPENDENCIES += vulkan-headers vulkan-loader spirv-headers
+# glslc must come from the build host; vulkan-shaders-gen is built for the
+# host by ggml's ExternalProject (CMAKE_CROSSCOMPILING path).
+LLAMA_CPP_GLSLC = $(shell command -v glslc)
+ifeq ($(LLAMA_CPP_GLSLC),)
+$(error llama-cpp: Vulkan backend needs glslc on the build host)
+endif
+LLAMA_CPP_CONF_OPTS += \
+	-DGGML_VULKAN=ON \
+	-DVulkan_GLSLC_EXECUTABLE=$(LLAMA_CPP_GLSLC)
+else
+LLAMA_CPP_CONF_OPTS += -DGGML_VULKAN=OFF
+endif
+
+# Build and install only the two tools H3 Linux uses.
+LLAMA_CPP_MAKE_OPTS = llama-completion llama-bench
+
+define LLAMA_CPP_INSTALL_TARGET_CMDS
+	for t in llama-completion llama-bench; do \
+		f="$$(find $(LLAMA_CPP_BUILDDIR) -type f -name $$t -perm -u+x | head -n1)"; \
+		test -n "$$f" || { echo "llama-cpp: $$t was not built" >&2; exit 1; }; \
+		$(INSTALL) -D -m 0755 "$$f" $(TARGET_DIR)/usr/bin/$$t || exit 1; \
+	done
+endef
+
+$(eval $(cmake-package))

@@ -31,6 +31,20 @@ SDCPP_COMMIT="5fdf590e4aa44598bdaeec3fbfa956aaed98b609"
 # ggml submodule commit at SDCPP_COMMIT (informational; the submodule pins it).
 SDCPP_GGML_COMMIT="a30080c041b263044264b4dac3d043b3cdf6653b"
 
+# llama.cpp, for the Phase 4 small-LLM check (llama-completion, llama-bench).
+# Also pinned in buildroot/package/llama-cpp/llama-cpp.mk. Release tag b13467,
+# resolved against github.com/ggml-org on 2026-12-19.
+LLAMACPP_GIT="https://github.com/ggml-org/llama.cpp.git"
+LLAMACPP_TAG="b13467"
+LLAMACPP_COMMIT="ef5421c58de4dc8a16d43b920701f5e83589621c"
+
+# Phase 4 test model: Qwen3-0.6B, 4-bit (Q4_K_M), Apache-2.0. Not part of the
+# OS image; fetched by hand or by the reference workflow and checked against
+# this checksum.
+LLM_TEST_MODEL_URL="https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968a4468ef4233ed78cd7c3de230dd1d61a56b/Qwen3-0.6B-Q4_K_M.gguf"
+LLM_TEST_MODEL_SIZE="396705472"
+LLM_TEST_MODEL_SHA256="ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+
 # --- Modem helpers for Wi-Fi (Phase 2) ------------------------------------
 # Also pinned in buildroot/package/{qrtr,rmtfs,tqftpserv}/*.mk. Resolved
 # against github.com/linux-msm on 2026-12-19.

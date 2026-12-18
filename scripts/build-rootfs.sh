@@ -46,7 +46,7 @@ bash "$H3_ROOT/scripts/check-kconfig.sh" "${CONFIGS[@]}" "$O/.config"
 
 # Files created on Windows checkouts may lack the executable bit.
 chmod +x "$EXT/board/h3/post-build.sh" "$H3_ROOT"/rootfs/overlay/etc/init.d/* \
-	"$H3_ROOT"/scripts/device/* "$H3_ROOT/diagnostics/h3-diag" "$H3_ROOT/benchmarks/h3-bench"
+	"$H3_ROOT"/scripts/device/* "$H3_ROOT/diagnostics/h3-diag" "$H3_ROOT/benchmarks/h3-bench" "$H3_ROOT/benchmarks/h3-llm-check"
 
 # --- 3. Kernel modules ---------------------------------------------------------
 export H3_ROOT H3_PHASE H3_DEVICE H3_DEVICE_DIR

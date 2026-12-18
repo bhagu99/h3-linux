@@ -1,0 +1,87 @@
+#!/bin/sh
+# Phase 4 check: run a small text model with fixed prompts, seeds and token
+# counts, and write the outputs with their checksums. The same script runs on
+# the phone and on the desktop reference, so the two result folders can be
+# compared with `h3-llm-check compare`.
+#
+#   h3-llm-check run MODEL.gguf OUTDIR [cpu|DEVICE]   # DEVICE as --list-devices names it
+#   h3-llm-check compare DIR_A DIR_B
+#
+# Environment: H3_LLM_BIN (default: llama-completion), H3_LLM_THREADS
+# (default 4), H3_LLM_TOKENS (default 48).
+#
+# Each case runs twice: a case is "repeatable" when both runs give the same
+# bytes. Matching another machine is a separate, stricter question, because
+# different CPUs and GPUs round floating-point sums differently.
+set -eu
+
+PROMPT_A='The capital of France is'
+PROMPT_B='Write one sentence about the sea.'
+SEED=42
+
+die() { echo "h3-llm-check: $*" >&2; exit 1; }
+
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+
+run_case() { # name outfile-stem extra args...
+	name="$1"; shift
+	for pass in 1 2; do
+		"$BIN" -m "$MODEL" -no-cnv --no-display-prompt --simple-io --no-warmup \
+			-t "$THREADS" -n "$TOKENS" -s "$SEED" $DEVARGS "$@" \
+			> "$OUT/$name.$pass.txt" 2> "$OUT/$name.$pass.log" < /dev/null ||
+			die "$name pass $pass failed, see $OUT/$name.$pass.log"
+	done
+	a="$(sum "$OUT/$name.1.txt")"; b="$(sum "$OUT/$name.2.txt")"
+	rep=no; [ "$a" = "$b" ] && rep=yes
+	[ -s "$OUT/$name.1.txt" ] || die "$name produced no output"
+	printf '%s %s %s\n' "$name" "$a" "$rep" >> "$OUT/summary.txt"
+	echo "$name: sha256 $a repeatable=$rep"
+}
+
+cmd="${1:-}"
+case "$cmd" in
+run)
+	[ $# -ge 3 ] || die "usage: h3-llm-check run MODEL.gguf OUTDIR [cpu|DEVICE]"
+	MODEL="$2"; OUT="$3"; DEV="${4:-cpu}"
+	BIN="${H3_LLM_BIN:-llama-completion}"
+	THREADS="${H3_LLM_THREADS:-4}"
+	TOKENS="${H3_LLM_TOKENS:-48}"
+	[ -f "$MODEL" ] || die "no model file at $MODEL"
+	if [ "$DEV" = cpu ]; then DEVARGS="-dev none -ngl 0"; else DEVARGS="-dev $DEV -ngl 99"; fi
+	mkdir -p "$OUT"
+	: > "$OUT/summary.txt"
+	{
+		echo "device=$DEV"
+		echo "threads=$THREADS"
+		echo "tokens=$TOKENS"
+		echo "seed=$SEED"
+		echo "model_sha256=$(sum "$MODEL")"
+		echo "machine=$(uname -m)"
+	} > "$OUT/run.txt"
+	# Greedy: always the most likely token; the seed plays no part.
+	run_case greedy-a -p "$PROMPT_A" --temp 0
+	run_case greedy-b -p "$PROMPT_B" --temp 0
+	# Seeded: default samplers at temperature 0.8 with a fixed seed.
+	run_case seeded-a -p "$PROMPT_A" --temp 0.8
+	run_case seeded-b -p "$PROMPT_B" --temp 0.8
+	;;
+compare)
+	[ $# -eq 3 ] || die "usage: h3-llm-check compare DIR_A DIR_B"
+	A="$2"; B="$3"; bad=0
+	[ -f "$A/summary.txt" ] && [ -f "$B/summary.txt" ] || die "summary.txt missing"
+	ma="$(grep '^model_sha256=' "$A/run.txt")"; mb="$(grep '^model_sha256=' "$B/run.txt")"
+	[ "$ma" = "$mb" ] || die "the two runs used different model files"
+	while read -r name hash _; do
+		other="$(awk -v n="$name" '$1 == n { print $2 }' "$B/summary.txt")"
+		if [ "$hash" = "$other" ]; then
+			echo "$name: match"
+		else
+			echo "$name: DIFFERENT"; bad=1
+		fi
+	done < "$A/summary.txt"
+	exit "$bad"
+	;;
+*)
+	die "usage: h3-llm-check run MODEL.gguf OUTDIR [cpu|DEVICE] | compare DIR_A DIR_B"
+	;;
+esac

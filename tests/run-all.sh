@@ -8,7 +8,7 @@ failed=()
 run() { echo "=== $1"; if "${@:2}"; then echo; else failed+=("$1"); echo; fi; }
 
 run "shellcheck (device, POSIX sh)" shellcheck -s sh -S warning -x -P scripts/device \
-	rootfs/overlay/etc/init.d/* scripts/device/* diagnostics/h3-diag benchmarks/h3-bench \
+	rootfs/overlay/etc/init.d/* scripts/device/* diagnostics/h3-diag benchmarks/h3-bench benchmarks/h3-llm-check \
 	inference/minimax-h3/h3-generate
 run "shellcheck (host, bash)" shellcheck -s bash -S warning -x -P scripts \
 	scripts/*.sh tests/*.sh buildroot/board/h3/post-build.sh
