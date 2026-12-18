@@ -39,6 +39,12 @@ python3 "$H3_ROOT/tests/verify-bootimg.py" "$OUT" \
 	--conf "$H3_DEVICE_DIR/bootimg.conf" --kernel "$KERNEL" --ramdisk "$RAMDISK" \
 	--dtb "$DTB" --json "$OUT.json" --device "$H3_DEVICE"
 
+rsize=$(stat -c %s "$RAMDISK")
+if [ -n "${BOOT_RAMDISK_MAX:-}" ] && [ "$rsize" -gt "$BOOT_RAMDISK_MAX" ]; then
+	die "ramdisk is $rsize bytes; the largest this phone's bootloader is known to start is" \
+		"$BOOT_RAMDISK_MAX (see $H3_DEVICE_DIR/bootimg.conf). Remove something from the image."
+fi
+log "ramdisk: $rsize bytes${BOOT_RAMDISK_MAX:+ (limit $BOOT_RAMDISK_MAX)}"
 size=$(stat -c %s "$OUT")
 if [ "$size" -gt "$BOOT_PARTITION_SIZE" ]; then
 	warn "boot.img is $size bytes, larger than the boot partition ($BOOT_PARTITION_SIZE)." \

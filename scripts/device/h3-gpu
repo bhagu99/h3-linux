@@ -100,8 +100,9 @@ status() {
 	done
 	ls /dev/dri 2>/dev/null | tr '\n' ' '; echo
 	grep -q " $DEBUG " /proc/mounts 2>/dev/null || mount -t debugfs none "$DEBUG" 2>/dev/null || true
+	# Several debugfs entries exist; only the GPU's own one can be read.
 	for g in "$DEBUG"/dri/*/gpu; do
-		[ -r "$g" ] && { sed -n '2,3p' "$g"; break; }
+		sed -n '2,3p' "$g" 2>/dev/null && break
 	done
 	for d in /sys/class/devfreq/*gpu*; do
 		[ -r "$d/cur_freq" ] && echo "clock: $(cat "$d/cur_freq") Hz, governor $(cat "$d/governor")"

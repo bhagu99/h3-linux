@@ -29,6 +29,10 @@ install -D -m 0755 "$H3_ROOT/scripts/device/h3-wifi"        "$TARGET/usr/bin/h3-
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-gpu"         "$TARGET/usr/bin/h3-gpu"
 install -D -m 0755 "$H3_ROOT/inference/minimax-h3/h3-generate" "$TARGET/usr/bin/h3-generate"
 
+# vulkan-tools/-headers install the API registry (validusage.json, vk.xml:
+# 13 MB) that nothing on the phone reads.
+rm -rf "$TARGET/usr/share/vulkan/registry"
+
 # Optional user-supplied firmware (never set in CI).
 if [ -n "${H3_FIRMWARE_DIR:-}" ]; then
 	echo "post-build: adding device firmware from $H3_FIRMWARE_DIR (do NOT publish this image)" >&2

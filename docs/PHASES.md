@@ -91,6 +91,12 @@ First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 
 P3.1, done by hand on the Phase 1/2 CI image (no `H3_PHASE=3` kernel is needed on the 6T): Android's `vendor_a` partition mounted read-only (`ext4`, `noload`) holds `a630_sqe.fw`, `a630_gmu.bin` and the zap shader both split (`a630_zap.mdt` + 3 segments) and as one file (`a630_zap.elf`). With the three files linked into `/lib/firmware` (the zap shader as the `.elf`), opening `/dev/dri/renderD128` loaded the firmware and debugfs reported `gpu-initialized: 1`, `revision: 630 (06030002)`, with no zap or GMU error in the kernel log. `h3-gpu firmware` now does this at boot; that script and the Vulkan userspace are **not yet run on hardware**.
 
+P3.2 (2026-12-19): **met.** Image from CI run 50377243040 (Mesa 26.0.1 with the Turnip patch), with unrelated firmware and the Vulkan registry removed by hand so the ramdisk fits (see below). `h3-gpu firmware` ran at boot and linked the three files from `vendor_a`; `vulkaninfo --summary` reports `Turnip Adreno (TM) 630`, `DRIVER_ID_MESA_TURNIP`, Vulkan 1.3.335. `/data` was mounted by `S15h3-data` 10 s into the boot, which closes P2.2.
+
+First P3.4 numbers, from `vulkaninfo` (not yet from a benchmark): one device-local heap of 4.00 GiB (budget 3.60 GiB); `maxMemoryAllocationSize` 0xffffffff (4 GiB − 1); `maxBufferSize` 4 GiB; `maxStorageBufferRange` 128 MiB; `shaderFloat16` and `shaderInt8` true, `storageBuffer16BitAccess` false. The 4 GiB heap and the 128 MiB storage-buffer range are the limits that matter for H3: its denoiser file is 6.7 GB (docs/MEMORY.md), so the whole denoiser cannot sit in GPU memory at once.
+
+Bootloader limit found on the way: the 6T's bootloader starts a 35.7 MB ramdisk but not a 46.5 MB or 54.9 MB one (it answers "Booting OKAY" and returns to fastboot). `BOOT_RAMDISK_MAX` in `device/oneplus-fajita/bootimg.conf` now makes the build fail above the largest size known to work.
+
 ## Phase 4: Small LLM inference
 P4.1: a small quantized model (for example Qwen3-0.6B Q4) produces deterministic output matching a desktop reference with the same seed, on CPU and (if P3 passed) Vulkan. P4.2: tokens/s measured.
 
