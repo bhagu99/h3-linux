@@ -14,7 +14,11 @@ start() {
 		echo "zram: ${ZRAM_ALGO} unsupported, using kernel default: $(cat /sys/block/zram0/comp_algorithm)"
 	fi
 	echo "$size" > /sys/block/zram0/disksize || return 1
-	mkswap /dev/zram0 >/dev/null && swapon -p 100 /dev/zram0 && \
+	# BusyBox swapon only has -p when built with FEATURE_SWAPON_PRI; without
+	# it the priority does not matter yet (zram is the only swap in Phase 1).
+	mkswap /dev/zram0 >/dev/null || return 1
+	swapon -p 100 /dev/zram0 2>/dev/null || swapon /dev/zram0 || return 1
+	[ -e /sys/block/zram0 ] && \
 		echo "zram: $((size / 1048576)) MiB, $(sed -n 's/.*\[\(.*\)\].*/\1/p' /sys/block/zram0/comp_algorithm)"
 }
 

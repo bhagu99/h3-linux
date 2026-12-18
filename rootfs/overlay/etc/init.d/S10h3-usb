@@ -5,8 +5,16 @@ G=/sys/kernel/config/usb_gadget/h3
 FN="${USB_FUNCTION:-rndis}"
 
 start() {
+	# The gadget core is a module in the postmarketOS-based kernel configs
+	# (USB_LIBCOMPOSITE=m, USB_CONFIGFS=m) and nothing loads it by itself.
+	[ -d /sys/kernel/config/usb_gadget ] || modprobe -q libcomposite 2>/dev/null
 	[ -d /sys/kernel/config/usb_gadget ] || { echo "usb: no configfs gadget support"; return 1; }
-	udc=$(ls /sys/class/udc 2>/dev/null | head -n1)
+	# The USB controller can finish probing after this script starts
+	# (deferred probe behind its PHYs and regulators): wait up to 20 s.
+	i=0
+	while udc=$(ls /sys/class/udc 2>/dev/null | head -n1); [ -z "$udc" ] && [ "$i" -lt 20 ]; do
+		sleep 1; i=$((i + 1))
+	done
 	[ -n "$udc" ] || { echo "usb: no UDC (is usb_1_dwc3 probed?)"; return 1; }
 	[ -d "$G" ] && return 0
 

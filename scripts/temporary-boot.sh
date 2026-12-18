@@ -63,6 +63,8 @@ cat <<EOF
 
 About to run: fastboot boot $IMG
   * RAM-only: nothing is flashed, the current slot ($slot) is untouched.
+  * If the phone stays in fastboot mode after "Booting OKAY", the dtbo
+    partition of this slot is in the way: docs/INSTALL.md, "Prepare a slot".
   * H3 Linux Phase 1 is experimental and unverified on hardware.
   * The screen may stay black or show the bootloader splash (the OnePlus 6T
     should show the kernel console): the sign of life is a new USB network

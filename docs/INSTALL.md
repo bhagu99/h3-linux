@@ -7,7 +7,7 @@
 ## 1. What can go wrong, and what cannot
 
 * **Unlocking the bootloader erases all user data** on the phone. Back up first.
-* A temporary boot (`fastboot boot`) writes **nothing** to the phone. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s** (OnePlus 6T: **Power + Volume Up** for 10–15 s; a forced restart needs working buttons). The phone reboots into whatever was installed before.
+* A temporary boot (`fastboot boot`) loads H3 Linux into memory and writes nothing itself. **But the OnePlus 6T's bootloader only starts it from a slot whose `dtbo` partition is erased** (section 5, "Prepare a slot"): that one-time step changes the phone and is undone from fastboot. Confirmed on a OnePlus 6T; expected, but unverified, on the OnePlus 7 Pro. If H3 Linux hangs or shows a black screen, hold **Power for ~10 s** (OnePlus 6T: **Power + Volume Up** for 10–15 s; a forced restart needs working buttons). The phone reboots into whatever was installed before.
 * H3 Linux never writes to modem, persist, EFS, calibration, `xbl`, `abl` or any other firmware partition on its own. The partition restore tool (section 7) writes one of them only when you name it, add `--critical` and type `restore critical`.
 * Battery and charging differ per device:
   * **OnePlus 6T:** the battery level is read from the fuel gauge (Phase 1 gate P1.7). The upstream Linux charger driver manages charging with the device tree's limits (1.8 A, 4.4 V); dash charging is not supported, so charging is slow.
@@ -87,15 +87,25 @@ It saves to `backup\partitions-<model>-<serial>-<date>\`: one `.img` per partiti
 ## 5. Phase 1: temporary boot
 
 1. Get `boot.img` and `boot.img.json` for your phone: the `h3-os-oneplus-fajita-phase1` (6T) or `h3-os-oneplus-guacamole-phase1` (7 Pro) CI artifact, or the device-prefixed files of a pre-release. Check them against `SHA256SUMS` and keep the two files together. Or build them yourself (README, "Building").
-2. Phone into fastboot mode, with Android running and USB debugging on: `adb reboot bootloader`. Or with the keys, from power off:
+2. **Prepare a slot (OnePlus 6T: required; changes the phone).** The bootloader merges the Android hardware overlays from the `dtbo` partition into any kernel it starts. They do not fit the mainline kernel, so with a stock `dtbo` the phone accepts the image (`Booting OKAY`) and stays in fastboot mode. Use the **spare** slot, so the slot Android runs from stays untouched. In fastboot mode (next step), with a partition backup made first (step 4):
+
+   ```
+   fastboot getvar current-slot        # e.g. "b": that is your Android slot
+   fastboot erase dtbo_a               # the OTHER slot
+   fastboot set_active a
+   fastboot reboot bootloader
+   ```
+
+   From now on a normal restart ends in fastboot mode instead of Android, until you switch back: `fastboot set_active b`, then `fastboot reboot`.
+3. Phone into fastboot mode, with Android running and USB debugging on: `adb reboot bootloader`. Or with the keys, from power off:
    * **OnePlus 6T:** hold **Volume Up + Power**.
    * **OnePlus 7 Pro:** hold **Volume Up + Volume Down + Power**.
-3. `scripts/temporary-boot.sh path/to/boot.img` (default `out/boot.img`). It checks the image against `boot.img.json`, names the phone the image is for, shows the device's product, slot and unlock state, then asks you to type `boot`.
-4. On the **OnePlus 6T** the kernel console should appear on the screen (unverified). On the **OnePlus 7 Pro** the screen may stay on the boot splash. On both, within ~30–60 s a USB network adapter (RNDIS) appears on the computer, and the computer gets `172.16.42.2` by DHCP.
+4. `scripts/temporary-boot.sh path/to/boot.img` (default `out/boot.img`). It checks the image against `boot.img.json`, names the phone the image is for, shows the device's product, slot and unlock state, then asks you to type `boot`.
+5. On the **OnePlus 6T** the kernel console appears on the screen (confirmed on hardware). On the **OnePlus 7 Pro** the screen may stay on the boot splash. On both, within ~30–60 s a USB network adapter (RNDIS) appears on the computer, and the computer gets `172.16.42.2` by DHCP.
    **Windows (no bash needed):** `scripts\windows\temporary-boot.cmd path\to\boot.img` does the same checks, and `scripts\windows\collect-report.cmd` is the Windows version of the next step. If `fastboot devices` shows nothing while the phone displays the fastboot screen, the Windows fastboot driver is missing: in Device Manager, update the driver of the *Android* device with Google's USB Driver (*Have Disk…* → `android_winusb.inf` → *Android Bootloader Interface*).
-5. Collect the evidence: `scripts/collect-report.sh`. It downloads `idle-report.json`, `dmesg-boot.txt` and the sensor snapshot into `out/device-reports/<time>/` and prints the Phase 1 acceptance result.
-6. Optional shell: `telnet 172.16.42.1` (root, no password, reachable only over the USB cable). Try `h3-diag --text`, `h3-profile status`, `h3-bench storage`.
-7. To leave: run `reboot` in the shell, or hold Power ~10 s.
+6. Collect the evidence: `scripts/collect-report.sh`. It downloads `idle-report.json`, `dmesg-boot.txt` and the sensor snapshot into `out/device-reports/<time>/` and prints the Phase 1 acceptance result.
+7. Optional shell: `telnet 172.16.42.1` (root, no password, reachable only over the USB cable). Try `h3-diag --text`, `h3-profile status`, `h3-bench storage`.
+8. To leave: run `reboot` in the shell, or hold Power ~10 s (OnePlus 6T: Power + Volume Up). If you prepared the spare slot, the phone comes up in fastboot mode: `fastboot set_active <your Android slot>`, then `fastboot reboot`.
 
 **If nothing appears on USB:** the kernel may not have booted, or the gadget may have failed. Hold Power ~10 s to recover. Then open an issue with the build's `kernel-manifest.json` and what the screen showed. (Without a working display or USB there is no log in Phase 1. A pstore/ramoops capture is planned.)
 
@@ -113,7 +123,7 @@ The models (~25 GB) need a filesystem Linux can read. USB is device-mode only (n
 
 ## 7. Restoring Android
 
-* **After a temporary boot:** nothing to restore, just reboot.
+* **After a temporary boot:** if you prepared the spare slot (section 5), switch back first: `fastboot set_active <your Android slot>`, then `fastboot reboot`. Optionally write the spare slot's `dtbo` back from your partition backup (`restore-partitions.cmd dtbo_a`). Without the slot preparation there is nothing to restore: just reboot.
 * **From your partition backup** ("Save all partitions", step 4): put the phone in fastboot mode (`adb reboot bootloader`, or the key combination in step 5), then:
 
   | To restore | Windows | Linux / macOS |

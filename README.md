@@ -72,7 +72,7 @@ bash tests/run-all.sh               # host tests
 
 ## Trying it
 
-Read [docs/INSTALL.md](docs/INSTALL.md) first (unlocking wipes the phone). Then run `scripts/temporary-boot.sh` (RAM-only, writes nothing; it reads the target device from `boot.img.json`) followed by `scripts/collect-report.sh`.
+Read [docs/INSTALL.md](docs/INSTALL.md) first (unlocking wipes the phone). Then run `scripts/temporary-boot.sh` (loads into RAM; on the OnePlus 6T a slot with an erased `dtbo` is needed first, see INSTALL section 5; it reads the target device from `boot.img.json`) followed by `scripts/collect-report.sh`.
 
 ## Licenses
 
