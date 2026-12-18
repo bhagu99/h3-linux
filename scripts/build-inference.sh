@@ -24,6 +24,11 @@ for b in sd-cli sd-server h3-guard h3-generate; do
 	[ -x "$O/target/usr/bin/$b" ] || die "$b missing from the target rootfs"
 	cp "$O/target/usr/bin/$b" "$STAGE/usr/bin/"
 done
+# Vulkan builds also carry ggml's backend test (Phase 3 gate P3.3).
+if [ "${H3_INFERENCE_VULKAN:-0}" = 1 ]; then
+	[ -x "$O/target/usr/bin/test-backend-ops" ] || die "test-backend-ops missing from the target rootfs"
+	cp "$O/target/usr/bin/test-backend-ops" "$STAGE/usr/bin/"
+fi
 cp "$H3_ROOT/LICENSE" "$STAGE/usr/share/h3/licenses/h3-linux.LICENSE"
 sdsrc="$(ls -d "$O"/build/stable-diffusion-cpp-*/ | head -n1)"
 cp "$sdsrc/LICENSE" "$STAGE/usr/share/h3/licenses/stable-diffusion.cpp.LICENSE"

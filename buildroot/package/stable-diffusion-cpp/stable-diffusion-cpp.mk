@@ -39,7 +39,18 @@ $(error stable-diffusion-cpp: Vulkan backend needs glslc on the build host)
 endif
 STABLE_DIFFUSION_CPP_CONF_OPTS += \
 	-DSD_VULKAN=ON \
-	-DVulkan_GLSLC_EXECUTABLE=$(STABLE_DIFFUSION_CPP_GLSLC)
+	-DVulkan_GLSLC_EXECUTABLE=$(STABLE_DIFFUSION_CPP_GLSLC) \
+	-DGGML_BUILD_TESTS=ON
+
+# ggml's own backend test (Phase 3, gate P3.3): runs every operation on the
+# Vulkan backend and on the CPU and compares the results; "perf" mode times
+# them. Built from the pinned ggml, so it tests exactly the code sd-cli uses.
+define STABLE_DIFFUSION_CPP_INSTALL_BACKEND_TEST
+	$(INSTALL) -D -m 0755 \
+		$$(find $(STABLE_DIFFUSION_CPP_BUILDDIR) -type f -name test-backend-ops | head -n1) \
+		$(TARGET_DIR)/usr/bin/test-backend-ops
+endef
+STABLE_DIFFUSION_CPP_POST_INSTALL_TARGET_HOOKS += STABLE_DIFFUSION_CPP_INSTALL_BACKEND_TEST
 else
 STABLE_DIFFUSION_CPP_CONF_OPTS += -DSD_VULKAN=OFF
 endif
