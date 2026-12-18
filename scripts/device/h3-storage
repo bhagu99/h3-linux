@@ -1,0 +1,144 @@
+#!/bin/sh
+# h3-storage: the persistent data filesystem of H3 Linux (/data).
+#
+#   h3-storage status
+#   h3-storage format [ext4|f2fs] [--confirm "erase userdata"]
+#   h3-storage mount
+#   h3-storage unmount
+#
+# The only partition large enough for the models is the one Android calls
+# "userdata". FORMAT ERASES IT FOR GOOD: Android's apps, photos and settings
+# on this phone are gone, and Android will not start again until userdata is
+# formatted from Android recovery or the stock system is reflashed.
+#
+# Safety:
+#   * Only the partition whose GPT name is exactly "userdata" is ever opened.
+#     Modem, calibration (persist, modemst*, fsg) and boot partitions are
+#     never touched.
+#   * format needs the phrase "erase userdata", typed when asked or passed
+#     with --confirm. Nothing else starts it: no boot script calls format.
+#   * mount only accepts a filesystem this tool made (label "h3data"), so an
+#     Android filesystem is never mounted or modified.
+set -eu
+
+PARTNAME=userdata
+LABEL=h3data
+MNT="${H3_DATA_DIR:-/data}"
+SYS="${H3_SYS_BLOCK:-/sys/class/block}"
+DEV="${H3_DEV_DIR:-/dev}"
+MOUNTS="${H3_PROC_MOUNTS:-/proc/mounts}"
+MIN_GIB=16
+PHRASE="erase $PARTNAME"
+
+die() { echo "h3-storage: $*" >&2; exit 1; }
+
+# Prints the kernel name (for example sda17) of the userdata partition.
+find_part() {
+	found="" n=0
+	for u in "$SYS"/*/uevent; do
+		[ -r "$u" ] || continue
+		if grep -qx "PARTNAME=$PARTNAME" "$u"; then
+			found=$(basename "$(dirname "$u")")
+			n=$((n + 1))
+		fi
+	done
+	[ "$n" -eq 1 ] || die "expected exactly one partition named $PARTNAME, found $n"
+	[ -e "$DEV/$found" ] || die "$DEV/$found does not exist"
+	echo "$found"
+}
+
+size_gib() { echo $(( $(cat "$SYS/$1/size") / 2097152 )); }
+
+# blkid field of a device; works with the BusyBox and util-linux formats.
+field() { # field <device> <TYPE|LABEL>
+	blkid "$1" 2>/dev/null | sed -n "s/.*[ :]$2=\"\([^\"]*\)\".*/\1/p" | head -n1
+}
+
+mounted_at() { awk -v d="$1" '$1 == d { print $2; exit }' "$MOUNTS"; }
+
+status() {
+	part=$(find_part); dev="$DEV/$part"
+	type=$(field "$dev" TYPE); label=$(field "$dev" LABEL); at=$(mounted_at "$dev")
+	echo "partition:  $dev (GPT name $PARTNAME, $(size_gib "$part") GiB)"
+	echo "filesystem: ${type:-none recognised (Android's is encrypted)}${label:+, label $label}"
+	if [ "$label" = "$LABEL" ]; then
+		echo "h3 data:    yes${at:+, mounted at $at}"
+		[ -n "$at" ] && df -h "$at" | tail -n1
+	else
+		echo "h3 data:    no (not formatted by h3-storage)"
+	fi
+	return 0
+}
+
+format() {
+	fs=ext4 confirm=""
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		ext4|f2fs) fs="$1" ;;
+		--confirm) shift; confirm="${1:-}" ;;
+		*) die "unknown argument: $1" ;;
+		esac
+		shift
+	done
+	part=$(find_part); dev="$DEV/$part"
+	gib=$(size_gib "$part")
+	[ "$gib" -ge "$MIN_GIB" ] || die "$dev is only $gib GiB: this is not a userdata partition"
+	at=$(mounted_at "$dev")
+	[ -z "$at" ] || die "$dev is mounted at $at: unmount it first"
+	grep -q "^$dev " /proc/swaps 2>/dev/null && die "$dev is in use as swap"
+	command -v "mkfs.$fs" >/dev/null || die "mkfs.$fs is not installed"
+
+	cat >&2 <<EOF
+h3-storage: about to ERASE $dev ($PARTNAME, $gib GiB) and create $fs.
+  * Everything Android stored on this phone is destroyed. This cannot be undone.
+  * Android will not start until userdata is formatted from Android recovery
+    or the stock system is reflashed.
+  * No other partition is written.
+EOF
+	if [ -z "$confirm" ]; then
+		printf 'Type "%s" to continue: ' "$PHRASE" >&2
+		read -r confirm || confirm=""
+	fi
+	[ "$confirm" = "$PHRASE" ] || die "not confirmed, nothing was written"
+
+	case "$fs" in
+	ext4) mkfs.ext4 -F -q -m 0 -L "$LABEL" "$dev" ;;
+	f2fs) mkfs.f2fs -f -q -l "$LABEL" "$dev" ;;
+	esac
+	sync
+	[ "$(field "$dev" LABEL)" = "$LABEL" ] || die "format finished but the label $LABEL is not readable"
+	echo "h3-storage: $dev is now $fs, label $LABEL. Run: h3-storage mount"
+}
+
+do_mount() {
+	part=$(find_part); dev="$DEV/$part"
+	at=$(mounted_at "$dev")
+	if [ -n "$at" ]; then echo "h3-storage: $dev already mounted at $at"; return 0; fi
+	label=$(field "$dev" LABEL); type=$(field "$dev" TYPE)
+	[ "$label" = "$LABEL" ] || die "$dev was not formatted by h3-storage (label '${label}'): not mounting"
+	case "$type" in
+	ext4) ;;
+	f2fs) modprobe -q f2fs 2>/dev/null || true ;;
+	*) die "$dev has filesystem '$type', expected ext4 or f2fs" ;;
+	esac
+	mkdir -p "$MNT"
+	mount -t "$type" -o noatime "$dev" "$MNT"
+	echo "h3-storage: $dev ($type) mounted at $MNT"
+}
+
+do_unmount() {
+	part=$(find_part); dev="$DEV/$part"
+	at=$(mounted_at "$dev")
+	[ -n "$at" ] || { echo "h3-storage: not mounted"; return 0; }
+	sync
+	umount "$at"
+	echo "h3-storage: unmounted $at"
+}
+
+case "${1:-}" in
+status) status ;;
+format) shift; format "$@" ;;
+mount) do_mount ;;
+unmount|umount) do_unmount ;;
+*) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

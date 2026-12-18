@@ -121,7 +121,20 @@ It saves to `backup\partitions-<model>-<serial>-<date>\`: one `.img` per partiti
 
 ## 6. Persistent storage (Phase 2, needs your explicit decision)
 
-The models (~25 GB) need a filesystem Linux can read. USB is device-mode only (no external drives), and Android's `userdata` is encrypted. The only partition large enough is **userdata, and repurposing it permanently erases Android's data partition**. H3 Linux will never do this automatically: the Phase 2 tooling will require you to type a confirmation naming the partition. Undo by formatting userdata from Android recovery or reflashing stock.
+The models (~25 GB) need a filesystem Linux can read. USB is device-mode only (no external drives), and Android's `userdata` is encrypted. The only partition large enough is **userdata, and repurposing it permanently erases Android's data partition**. H3 Linux will never do this automatically. Undo by formatting userdata from Android recovery or reflashing stock.
+
+The tool is `h3-storage`, run in the H3 Linux shell (`telnet 172.16.42.1`):
+
+```
+h3-storage status     # shows the partition and whether it holds H3 data; changes nothing
+h3-storage format     # ERASES userdata, makes ext4; asks you to type: erase userdata
+h3-storage mount      # mounts it at /data
+```
+
+* `format` opens only the partition whose name is exactly `userdata`, refuses if it is mounted, and writes nothing unless the phrase `erase userdata` is typed (or passed with `--confirm`). `format f2fs` makes f2fs instead of ext4.
+* `mount` accepts only a filesystem that `h3-storage format` made (label `h3data`), so Android's filesystem is never mounted or changed.
+* At boot, H3 Linux mounts `/data` by itself only when that label is present. No boot script formats anything.
+* Before you format: copy the partition backup (section 4) and your file backup somewhere safe. Status: tested against fakes (`tests/test-h3-storage.sh`); **unverified on hardware**.
 
 ## 7. Restoring Android
 

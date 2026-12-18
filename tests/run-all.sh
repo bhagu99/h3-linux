@@ -39,6 +39,7 @@ for s in device/*/patches/series; do
 		[ -f "$p" ] || { echo "missing $s: $p"; exit 1; }; echo "ok   $s phase $ph $p"; done) || exit 1
 done'
 run "h3-guard" bash tests/test-h3-guard.sh
+run "h3-storage" bash tests/test-h3-storage.sh
 run "h3-generate" bash tests/test-h3-generate.sh
 run "boot image self-test" bash tests/test-bootimg-selftest.sh
 run "backup-phone (fake adb)" bash tests/test-backup-phone.sh

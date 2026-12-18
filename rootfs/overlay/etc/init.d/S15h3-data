@@ -1,0 +1,17 @@
+#!/bin/sh
+# Mount /data if, and only if, the userdata partition already holds a
+# filesystem that h3-storage made (label h3data). This script never
+# formats anything: an Android userdata partition is left alone.
+case "$1" in
+start)
+	if h3-storage status 2>/dev/null | grep -q '^h3 data:    yes'; then
+		h3-storage mount || echo "data: mount failed"
+	else
+		echo "data: no H3 data filesystem (see h3-storage)"
+	fi
+	;;
+stop)
+	h3-storage unmount 2>/dev/null
+	;;
+esac
+exit 0
