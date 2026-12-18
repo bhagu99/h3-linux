@@ -1,0 +1,3 @@
+# SSH only on the USB link, like the shell and the report page: when Wi-Fi
+# joins a network, nothing on the phone listens there.
+DROPBEAR_ARGS="-p 172.16.42.1:22"

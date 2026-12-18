@@ -1,0 +1,9 @@
+config BR2_PACKAGE_TQFTPSERV
+	bool "tqftpserv"
+	select BR2_PACKAGE_QRTR
+	select BR2_PACKAGE_ZSTD
+	help
+	  TFTP server over Qualcomm IPC Router. The modem fetches the
+	  Wi-Fi firmware (wlanmdsp.mbn) through it.
+
+	  https://github.com/linux-msm/tqftpserv

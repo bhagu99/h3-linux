@@ -1,0 +1,10 @@
+config BR2_PACKAGE_RMTFS
+	bool "rmtfs"
+	select BR2_PACKAGE_QRTR
+	help
+	  Qualcomm Remote Filesystem Service: lets the modem processor
+	  read its calibration data (modemst1, modemst2, fsg, fsc).
+	  H3 Linux only ever runs it with -r, which opens the partitions
+	  read-only and keeps the modem's writes in RAM.
+
+	  https://github.com/linux-msm/rmtfs

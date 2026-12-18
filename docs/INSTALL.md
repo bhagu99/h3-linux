@@ -136,6 +136,20 @@ h3-storage mount      # mounts it at /data
 * At boot, H3 Linux mounts `/data` by itself only when that label is present. No boot script formats anything.
 * Before you format: copy the partition backup (section 4) and your file backup somewhere safe. Status: tested against fakes (`tests/test-h3-storage.sh`); **unverified on hardware**.
 
+### Wi-Fi (Phase 2, off by default, unverified on hardware)
+
+```
+h3-wifi start        # boots the modem processor, waits for wlan0
+h3-wifi scan         # networks in range
+h3-wifi join SSID    # asks for the passphrase
+h3-wifi stop
+```
+
+* Wi-Fi on these phones runs through the modem processor. `h3-wifi` mounts the phone's own `modem` partition **read-only** to get the firmware (it is never copied or published), and runs `rmtfs -r`, which opens the calibration partitions (`modemst1`, `modemst2`, `fsg`, `fsc`) read-only and keeps the modem's writes in RAM.
+* Starting the modem processor also starts the cellular baseband firmware. H3 Linux has no telephony software and never opens a mobile connection; remove the SIM if you want to be certain nothing registers.
+* `WIFI=disabled` in `/etc/h3/h3.conf` is the default: the phone stays offline unless you run `h3-wifi start` or set `WIFI=enabled`.
+* The shell, SSH and the report page listen on the USB link only, also after joining a network. Remote control over Wi-Fi is not built yet.
+
 ## 7. Restoring Android
 
 * **After a temporary boot:** if you prepared the spare slot (section 5), switch back first: `fastboot set_active <your Android slot>`, then `fastboot reboot`. Optionally write the spare slot's `dtbo` back from your partition backup (`restore-partitions.cmd dtbo_a`). Without the slot preparation there is nothing to restore: just reboot.

@@ -1,0 +1,8 @@
+config BR2_PACKAGE_QRTR
+	bool "qrtr"
+	help
+	  libqrtr: userspace library for Qualcomm IPC Router sockets
+	  (AF_QIPCRTR). Needed by rmtfs and tqftpserv. The name server
+	  (qrtr-ns) is not built: the kernel has had its own since 5.7.
+
+	  https://github.com/linux-msm/qrtr

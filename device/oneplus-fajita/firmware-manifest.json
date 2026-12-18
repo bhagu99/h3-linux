@@ -6,7 +6,7 @@
     "Files with redistributable=false are signed by Qualcomm/OnePlus for this device. They are never committed, downloaded or published by H3 Linux. scripts/extract-firmware.sh copies them from the user's own phone into ./firmware/ (git-ignored).",
     "android_source paths are where stock OxygenOS / LineageOS usually keep these files. They are candidates, not verified paths: the extraction script tries each and reports what it found.",
     "The DTS asks for a630_zap.mbn; Android ships a630_zap.mdt plus split segments a630_zap.b00..bNN. extract-firmware.sh stores the .mdt under the .mbn name; the kernel's mdt_loader then loads the segments as a630_zap.bNN from the same directory (drivers/soc/qcom/mdt_loader.c, mdt_load_split_segment). UNVERIFIED on hardware; the alternative is to merge them with pil-squasher.",
-    "Without the zap shader the GPU stays unusable but the display still works (the display controller needs no firmware). The ADSP/CDSP/modem/SLPI firmware the DTS references is not needed by H3 Linux, which is offline; their load errors in Phase 1 are expected."
+    "Without the zap shader the GPU stays unusable but the display still works (the display controller needs no firmware). The ADSP/CDSP/SLPI firmware the DTS references is not needed by H3 Linux; their load errors are expected. The modem firmware (mba.mbn, modem.mdt + segments, wlanmdsp.mbn) is needed only for Wi-Fi and is never copied: h3-wifi mounts the phone's own modem partition read-only and links the files into /lib/firmware at run time (UNVERIFIED on hardware)."
   ],
   "files": [
     {

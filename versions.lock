@@ -30,3 +30,10 @@ SDCPP_GIT="https://github.com/leejet/stable-diffusion.cpp.git"
 SDCPP_COMMIT="5fdf590e4aa44598bdaeec3fbfa956aaed98b609"
 # ggml submodule commit at SDCPP_COMMIT (informational; the submodule pins it).
 SDCPP_GGML_COMMIT="a30080c041b263044264b4dac3d043b3cdf6653b"
+
+# --- Modem helpers for Wi-Fi (Phase 2) ------------------------------------
+# Also pinned in buildroot/package/{qrtr,rmtfs,tqftpserv}/*.mk. Resolved
+# against github.com/linux-msm on 2026-12-19.
+QRTR_COMMIT="b51ffaf22707b6000ecfb894c5b750f3bb7843b2"        # v1.2
+RMTFS_COMMIT="b30a3eb38f9af283f18dbd3c7755653efc52c094"       # v1.3
+TQFTPSERV_COMMIT="b31de6db4f31d09119293203d39636b827f16321"   # v1.3

@@ -1,0 +1,40 @@
+From: H3 Linux
+Subject: [PATCH] package/linux-firmware: add ath10k WCN3990 option
+
+Buildroot 2026.02.3 has no option for the WCN3990 files (the Wi-Fi of
+SDM845 and SM8150 phones). Add BR2_PACKAGE_LINUX_FIRMWARE_ATHEROS_10K_WCN3990.
+---
+diff --git a/package/linux-firmware/Config.in b/package/linux-firmware/Config.in
+index 4a6eaa9..c734a8a 100644
+--- a/package/linux-firmware/Config.in
++++ b/package/linux-firmware/Config.in
+@@ -188,6 +188,12 @@ config BR2_PACKAGE_LINUX_FIRMWARE_ATHEROS_10K_QCA998X
+ 	help
+ 	  Firmware files for the Atheros QCA988X module
+ 
++config BR2_PACKAGE_LINUX_FIRMWARE_ATHEROS_10K_WCN3990
++	bool "Atheros 10k (WCN3990)"
++	help
++	  Firmware files for the Qualcomm WCN3990 Wi-Fi of SDM845 and
++	  SM8150 phones (ath10k_snoc): firmware-5.bin and board-2.bin.
++
+ config BR2_PACKAGE_LINUX_FIRMWARE_BRCM_BCM43XX
+ 	bool "Broadcom BRCM bcm43xx"
+ 	select BR2_PACKAGE_LINUX_FIRMWARE_CYPRESS_CYW43XX
+diff --git a/package/linux-firmware/linux-firmware.mk b/package/linux-firmware/linux-firmware.mk
+index 6e58814..6de75f4 100644
+--- a/package/linux-firmware/linux-firmware.mk
++++ b/package/linux-firmware/linux-firmware.mk
+@@ -272,6 +272,12 @@ LINUX_FIRMWARE_FILES += ath10k/QCA988X/hw2.0/board.bin \
+ LINUX_FIRMWARE_ALL_LICENSE_FILES += LICENSE.QualcommAtheros_ath10k
+ endif
+ 
++ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_ATHEROS_10K_WCN3990),y)
++LINUX_FIRMWARE_FILES += ath10k/WCN3990/hw1.0/board-2.bin \
++			ath10k/WCN3990/hw1.0/firmware-5.bin
++LINUX_FIRMWARE_ALL_LICENSE_FILES += LICENSE.QualcommAtheros_ath10k
++endif
++
+ # sd8686 v8
+ ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_LIBERTAS_SD8686_V8),y)
+ LINUX_FIRMWARE_FILES += libertas/sd8686_v8.bin libertas/sd8686_v8_helper.bin

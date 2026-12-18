@@ -45,6 +45,19 @@ BR2_PACKAGE_STRESS_NG=y
 BR2_PACKAGE_HTOP=y
 BR2_PACKAGE_EVTEST=y
 
+# Wi-Fi (Phase 2): modem helpers, WCN3990 firmware, tools. Off until
+# WIFI=enabled in /etc/h3/h3.conf or "h3-wifi start".
+BR2_PACKAGE_RMTFS=y
+BR2_PACKAGE_TQFTPSERV=y
+BR2_PACKAGE_LINUX_FIRMWARE=y
+BR2_PACKAGE_LINUX_FIRMWARE_ATHEROS_10K_WCN3990=y
+BR2_PACKAGE_IW=y
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
+BR2_PACKAGE_WPA_SUPPLICANT_PASSPHRASE=y
+BR2_PACKAGE_WIRELESS_REGDB=y
+
 # --- Images -----------------------------------------------------------------
 # Phase 1 boots the whole rootfs as an initramfs (nothing is written to the
 # phone). rootfs.ext4 is produced for later phases.

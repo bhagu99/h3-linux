@@ -1,0 +1,211 @@
+#!/bin/sh
+# h3-wifi: bring up the phone's Wi-Fi (Qualcomm WCN3990, ath10k_snoc).
+#
+#   h3-wifi start          boot the modem processor and wait for wlan0
+#   h3-wifi stop           stop Wi-Fi and the modem processor
+#   h3-wifi status
+#   h3-wifi scan           list the networks in range
+#   h3-wifi join SSID      connect (WPA2/WPA3 passphrase read from stdin)
+#   h3-wifi leave          disconnect, keep Wi-Fi on
+#
+# EXPERIMENTAL (Phase 2), unverified on hardware.
+#
+# Wi-Fi on these phones is driven through the modem processor. It needs:
+#   * the modem firmware (mba.mbn, modem.mdt + segments, wlanmdsp.mbn). These
+#     files are signed for this phone and may not be redistributed, so they
+#     are never copied into H3 Linux: this tool mounts the phone's own
+#     "modem" partition READ-ONLY and points the kernel at the files there.
+#   * rmtfs, which serves the modem its calibration data. It always runs
+#     with -r: modemst1, modemst2, fsg and fsc are opened read-only and
+#     anything the modem writes stays in RAM. Nothing is written to them.
+#   * tqftpserv, through which the modem fetches wlanmdsp.mbn.
+#
+# Starting the modem processor also starts the cellular baseband firmware.
+# H3 Linux has no telephony software and never brings a mobile connection
+# up. The shell (telnet) and the report page stay bound to the USB link.
+set -eu
+
+RUN="${H3_RUN_DIR:-/run/h3}"
+SYS="${H3_SYS_BLOCK:-/sys/class/block}"
+DEV="${H3_DEV_DIR:-/dev}"
+DT="${H3_DT_DIR:-/proc/device-tree}"
+FWROOT="${H3_FW_ROOT:-/lib/firmware}"
+MNT="$RUN/modem-fw"
+PARTS="$RUN/rmtfs"
+LOG="$RUN/wifi.log"
+IF="${H3_WIFI_IF:-wlan0}"
+NET="${H3_SYS_NET:-/sys/class/net}"
+TQDIR="${H3_TQFTP_DIR:-/var/lib/tqftpserv}"
+
+die() { echo "h3-wifi: $*" >&2; exit 1; }
+
+# Kernel name (for example sde32) of the partition with this GPT name.
+part_by_name() {
+	for u in "$SYS"/*/uevent; do
+		[ -r "$u" ] || continue
+		if grep -qx "PARTNAME=$1" "$u"; then basename "$(dirname "$u")"; return 0; fi
+	done
+	return 1
+}
+
+# Directory under /lib/firmware where the device tree expects the modem
+# firmware, for example qcom/sdm845/OnePlus/enchilada.
+fw_subdir() {
+	for n in "$DT"/soc@0/remoteproc@*; do
+		[ -d "$n/mba" ] || continue
+		tr '\0' '\n' < "$n/firmware-name" | grep 'mba\.mbn$' | sed 's,/[^/]*$,,' | head -n1
+		return 0
+	done
+	return 1
+}
+
+# Mount the modem partition read-only. Tries the booted slot first.
+mount_modem() {
+	[ -r "$MNT/image/modem.mdt" ] && return 0
+	suffix=$(sed -n 's/.*androidboot\.slot_suffix=\(_[ab]\).*/\1/p' /proc/cmdline 2>/dev/null || true)
+	mkdir -p "$MNT"
+	for name in "modem$suffix" modem_a modem_b modem; do
+		p=$(part_by_name "$name") || continue
+		mount -t vfat -o ro "$DEV/$p" "$MNT" 2>/dev/null || continue
+		if [ -r "$MNT/image/modem.mdt" ]; then
+			echo "firmware: $name ($DEV/$p) mounted read-only"
+			return 0
+		fi
+		umount "$MNT"
+	done
+	die "no modem partition with image/modem.mdt found"
+}
+
+# Symlinks from the kernel's firmware directory to the mounted partition.
+# The device tree asks for modem.mbn; the partition has modem.mdt plus
+# segments modem.bNN, which the kernel loads from the same directory.
+link_firmware() {
+	sub=$(fw_subdir) || die "no modem remoteproc in the device tree"
+	[ -n "$sub" ] || die "the device tree names no modem firmware"
+	dir="$FWROOT/$sub"
+	mkdir -p "$dir"
+	for f in mba.mbn wlanmdsp.mbn; do
+		[ -r "$MNT/image/$f" ] || die "$f is missing on the modem partition"
+		ln -sf "$MNT/image/$f" "$dir/$f"
+	done
+	ln -sf "$MNT/image/modem.mdt" "$dir/modem.mbn"
+	for f in "$MNT"/image/modem.b[0-9][0-9]; do
+		[ -e "$f" ] && ln -sf "$f" "$dir/$(basename "$f")"
+	done
+	echo "firmware: linked in $dir"
+}
+
+running() { [ -r "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
+
+spawn() { # spawn <name> <command...>
+	name="$1"; shift
+	running "$name" && return 0
+	"$@" >> "$LOG" 2>&1 &
+	echo $! > "$RUN/$name.pid"
+}
+
+halt() { # halt <name> [signal]
+	if running "$1"; then kill "-${2:-TERM}" "$(cat "$RUN/$1.pid")" 2>/dev/null || true; fi
+	rm -f "$RUN/$1.pid"
+}
+
+start() {
+	command -v rmtfs >/dev/null || die "rmtfs is not installed"
+	command -v tqftpserv >/dev/null || die "tqftpserv is not installed"
+	mkdir -p "$RUN"
+	mount_modem
+	link_firmware
+	for m in qrtr qrtr-smd qcom_pd_mapper qcom_q6v5_mss ath10k_snoc; do
+		modprobe -q "$m" 2>/dev/null || true
+	done
+	[ -e "$DEV/qcom_rmtfs_mem1" ] || die "$DEV/qcom_rmtfs_mem1 is missing (kernel rmtfs memory driver)"
+
+	# rmtfs looks its four partitions up by name in this directory.
+	mkdir -p "$PARTS"
+	for name in modemst1 modemst2 fsg fsc; do
+		p=$(part_by_name "$name") || die "partition $name not found"
+		ln -sf "$DEV/$p" "$PARTS/$name"
+	done
+	mkdir -p "$TQDIR"
+	spawn tqftpserv tqftpserv
+	# -r read-only, -P raw partitions, -s start and stop the modem processor.
+	spawn rmtfs rmtfs -r -P -s -o "$PARTS"
+
+	i=0
+	while [ ! -e "$NET/$IF" ] && [ "$i" -lt 60 ]; do sleep 1; i=$((i + 1)); done
+	[ -e "$NET/$IF" ] || die "$IF did not appear after 60 s (see $LOG and dmesg)"
+	ip link set "$IF" up
+	echo "wifi: $IF is up after $i s"
+}
+
+leave() {
+	halt udhcpc
+	halt wpa_supplicant
+	rm -f "$RUN/wpa.conf"
+	if [ -e "$NET/$IF" ]; then ip addr flush dev "$IF" 2>/dev/null || true; fi
+}
+
+stop() {
+	leave
+	if [ -e "$NET/$IF" ]; then ip link set "$IF" down 2>/dev/null || true; fi
+	halt rmtfs INT   # with -s, rmtfs stops the modem processor on the way out
+	halt tqftpserv
+	i=0
+	while grep -q " $MNT " /proc/mounts 2>/dev/null && ! umount "$MNT" 2>/dev/null && [ "$i" -lt 10 ]; do
+		sleep 1; i=$((i + 1))
+	done
+	echo "wifi: stopped"
+}
+
+status() {
+	for r in /sys/class/remoteproc/*; do
+		[ -r "$r/name" ] && echo "remoteproc $(cat "$r/name"): $(cat "$r/state")"
+	done
+	for d in rmtfs tqftpserv wpa_supplicant udhcpc; do
+		if running "$d"; then echo "$d: running"; else echo "$d: not running"; fi
+	done
+	if [ -e "$NET/$IF" ]; then
+		echo "$IF: $(cat "$NET/$IF/operstate")"
+		iw dev "$IF" link 2>/dev/null | sed 's/^/  /'
+		ip -4 -o addr show dev "$IF" 2>/dev/null | awk '{print "  address " $4}'
+	else
+		echo "$IF: absent"
+	fi
+}
+
+scan() {
+	[ -e "$NET/$IF" ] || die "$IF is absent: run h3-wifi start"
+	iw dev "$IF" scan | awk '
+		/^BSS / { if (ssid != "") print sig " dBm  " ssid; ssid = ""; sig = "?" }
+		/^\tsignal:/ { sig = $2 }
+		/^\tSSID: / { ssid = substr($0, 8) }
+		END { if (ssid != "") print sig " dBm  " ssid }' | sort -n -r
+}
+
+join() {
+	ssid="${1:-}"
+	[ -n "$ssid" ] || die "usage: h3-wifi join SSID  (passphrase on stdin)"
+	[ -e "$NET/$IF" ] || die "$IF is absent: run h3-wifi start"
+	[ -t 0 ] && printf 'Passphrase for %s: ' "$ssid" >&2
+	IFS= read -r pass || pass=""
+	[ ${#pass} -ge 8 ] || die "a passphrase of 8 to 63 characters is required"
+	leave
+	( umask 077; printf '%s\n' "$pass" | wpa_passphrase "$ssid" | grep -v '^[[:space:]]*#psk=' > "$RUN/wpa.conf" )
+	spawn wpa_supplicant wpa_supplicant -i "$IF" -c "$RUN/wpa.conf"
+	spawn udhcpc udhcpc -f -i "$IF" -t 10
+	i=0
+	while [ -z "$(ip -4 -o addr show dev "$IF" 2>/dev/null)" ] && [ "$i" -lt 30 ]; do sleep 1; i=$((i + 1)); done
+	ip -4 -o addr show dev "$IF" | grep -q . || die "no address on $IF after 30 s (see $LOG)"
+	echo "wifi: joined $ssid, $(ip -4 -o addr show dev "$IF" | awk '{print $4}')"
+	echo "wifi: the shell and the report page are still reachable over USB only"
+}
+
+case "${1:-}" in
+start) start ;;
+stop) stop ;;
+status) status ;;
+scan) scan ;;
+join) shift; join "$@" ;;
+leave) leave ;;
+*) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

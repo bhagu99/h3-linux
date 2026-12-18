@@ -1,0 +1,15 @@
+#!/bin/sh
+# Start Wi-Fi at boot only when WIFI=enabled in /etc/h3/h3.conf (default:
+# disabled, the phone stays offline). See h3-wifi for what starting involves.
+. /etc/h3/h3.conf
+case "$1" in
+start)
+	if [ "${WIFI:-disabled}" = enabled ]; then
+		h3-wifi start || echo "wifi: start failed"
+	fi
+	;;
+stop)
+	h3-wifi stop >/dev/null 2>&1
+	;;
+esac
+exit 0

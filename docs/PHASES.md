@@ -60,7 +60,7 @@ First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 * Battery under load (240 s of 8-core load under `h3-guard`, then 180 s idle, PC USB port; `battery-load-test.csv`): the battery supplied up to 0.88 A during load, so the load draws more than the 500 mA USB input. The gauge went from 100 % to 90 % (3817 → 3420 mAh, most of it in the first 30 s). **Open: no recharge was seen.** For 4 minutes of idle afterwards the battery current stayed at 0 with the gauge at 90 % and both the battery and the charger still reporting `Full`; the charger's own current and voltage readings were 0 throughout. So the phone ran from USB power at idle, but charging back up under H3 Linux is not demonstrated. Sampled peak temperature under the guard in this run: 91.3 °C.
 * `h3-storage status` on the phone (read-only): found `userdata`, no recognisable filesystem (Android's is encrypted), "not formatted by h3-storage". `blkid`, `mkfs.ext4` and `mkfs.f2fs` are in the image.
 * P2.4 touch: **met.** `evtest` on the `Synaptics S3706B` recorded 7,377 events in 25 s of tapping and swiping: 24 touch-downs, X from 22 to 1055 (range 0–1079), Y from 28 to 2339 (range 0–2339).
-* P2.3 Wi-Fi: all four remote processors are `offline` and their firmware files are missing, as expected before firmware extraction.
+* P2.3 Wi-Fi: all four remote processors are `offline` and their firmware files are missing in this image. Checked on the phone, read-only: the kernel already has what Wi-Fi needs (`ath10k_snoc`, `qcom_q6v5_mss`, in-kernel `qcom_pd_mapper`, `/dev/qcom_rmtfs_mem1`); the `modem_b` partition (vfat) holds `mba.mbn`, `modem.mdt` + 28 segments, `wlanmdsp.mbn`; linux-firmware's `board-2.bin` has the `oneplus_sdm845` variant the device tree asks for. `h3-wifi` mounts that partition read-only instead of copying the files, and runs `rmtfs -r` so the modem's calibration partitions are never written.
 
 ## Phase 2: Hardware initialization
 
@@ -68,7 +68,7 @@ First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 |---|---|
 | P2.1 | `H3_PHASE=2` kernel: `power_supply` shows a Battery with capacity and temperature that track reality (compare with Android's reading taken just before) |
 | P2.2 | Persistent storage: an ext4/f2fs filesystem the user explicitly approved (see INSTALL.md §6) mounts at `/data` and survives a reboot |
-| P2.3 | Wi-Fi: modem firmware loads (`remoteproc` state `running`) and `wlan0` scans. Needs `rmtfs` and `tqftpserv` packages (to be written). |
+| P2.3 | Wi-Fi: modem firmware loads (`remoteproc` state `running`) and `wlan0` scans (`h3-wifi start`, `h3-wifi scan`). The `qrtr`, `rmtfs` and `tqftpserv` packages and `h3-wifi` are written and tested against fakes; **never built or run on hardware yet**. |
 | P2.4 | Touch input events visible in `evtest` |
 | P2.5 | `h3-swap set 8 /data` works and leaves ≥ max(10%, 8 GiB) free |
 
