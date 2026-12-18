@@ -32,7 +32,7 @@ SDCPP_COMMIT="5fdf590e4aa44598bdaeec3fbfa956aaed98b609"
 SDCPP_GGML_COMMIT="a30080c041b263044264b4dac3d043b3cdf6653b"
 
 # llama.cpp, for the Phase 4 small-LLM check (llama-completion, llama-bench).
-# Also pinned in buildroot/package/llama-cpp/llama-cpp.mk. Release tag b13467,
+# Also pinned in buildroot/package/h3-llama-cpp/h3-llama-cpp.mk. Release tag b13467,
 # resolved against github.com/ggml-org on 2026-12-19.
 LLAMACPP_GIT="https://github.com/ggml-org/llama.cpp.git"
 LLAMACPP_TAG="b13467"

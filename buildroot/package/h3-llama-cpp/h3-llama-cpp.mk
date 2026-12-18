@@ -1,22 +1,24 @@
 ################################################################################
 #
-# llama-cpp
+# h3-llama-cpp
 #
 ################################################################################
 
+# Named h3-llama-cpp because Buildroot ships its own llama-cpp package at a
+# different version; this one follows the pin in versions.lock.
 # Keep in sync with LLAMACPP_COMMIT in versions.lock (release tag b13467).
-LLAMA_CPP_VERSION = ef5421c58de4dc8a16d43b920701f5e83589621c
-LLAMA_CPP_SITE = https://github.com/ggml-org/llama.cpp.git
-LLAMA_CPP_SITE_METHOD = git
-LLAMA_CPP_LICENSE = MIT
-LLAMA_CPP_LICENSE_FILES = LICENSE
-LLAMA_CPP_SUPPORTS_IN_SOURCE_BUILD = NO
+H3_LLAMA_CPP_VERSION = ef5421c58de4dc8a16d43b920701f5e83589621c
+H3_LLAMA_CPP_SITE = https://github.com/ggml-org/llama.cpp.git
+H3_LLAMA_CPP_SITE_METHOD = git
+H3_LLAMA_CPP_LICENSE = MIT
+H3_LLAMA_CPP_LICENSE_FILES = LICENSE
+H3_LLAMA_CPP_SUPPORTS_IN_SOURCE_BUILD = NO
 
 # Offline device: no TLS/download support, no server. Static libraries so the
 # two tools are self-contained and can also be copied to /data on their own.
 # CPU features come from the Buildroot toolchain wrapper (see
 # stable-diffusion-cpp.mk), so ggml's native CPU detection is disabled.
-LLAMA_CPP_CONF_OPTS = \
+H3_LLAMA_CPP_CONF_OPTS = \
 	-DBUILD_SHARED_LIBS=OFF \
 	-DLLAMA_BUILD_TOOLS=ON \
 	-DLLAMA_BUILD_TESTS=OFF \
@@ -27,28 +29,28 @@ LLAMA_CPP_CONF_OPTS = \
 	-DGGML_NATIVE=OFF \
 	-DGGML_OPENMP=OFF
 
-ifeq ($(BR2_PACKAGE_LLAMA_CPP_VULKAN),y)
-LLAMA_CPP_DEPENDENCIES += vulkan-headers vulkan-loader spirv-headers
+ifeq ($(BR2_PACKAGE_H3_LLAMA_CPP_VULKAN),y)
+H3_LLAMA_CPP_DEPENDENCIES += vulkan-headers vulkan-loader spirv-headers
 # glslc must come from the build host; vulkan-shaders-gen is built for the
 # host by ggml's ExternalProject (CMAKE_CROSSCOMPILING path).
-LLAMA_CPP_GLSLC = $(shell command -v glslc)
-ifeq ($(LLAMA_CPP_GLSLC),)
-$(error llama-cpp: Vulkan backend needs glslc on the build host)
+H3_LLAMA_CPP_GLSLC = $(shell command -v glslc)
+ifeq ($(H3_LLAMA_CPP_GLSLC),)
+$(error h3-llama-cpp: Vulkan backend needs glslc on the build host)
 endif
-LLAMA_CPP_CONF_OPTS += \
+H3_LLAMA_CPP_CONF_OPTS += \
 	-DGGML_VULKAN=ON \
-	-DVulkan_GLSLC_EXECUTABLE=$(LLAMA_CPP_GLSLC)
+	-DVulkan_GLSLC_EXECUTABLE=$(H3_LLAMA_CPP_GLSLC)
 else
-LLAMA_CPP_CONF_OPTS += -DGGML_VULKAN=OFF
+H3_LLAMA_CPP_CONF_OPTS += -DGGML_VULKAN=OFF
 endif
 
 # Build and install only the two tools H3 Linux uses.
-LLAMA_CPP_MAKE_OPTS = llama-completion llama-bench
+H3_LLAMA_CPP_MAKE_OPTS = llama-completion llama-bench
 
-define LLAMA_CPP_INSTALL_TARGET_CMDS
+define H3_LLAMA_CPP_INSTALL_TARGET_CMDS
 	for t in llama-completion llama-bench; do \
-		f="$$(find $(LLAMA_CPP_BUILDDIR) -type f -name $$t -perm -u+x | head -n1)"; \
-		test -n "$$f" || { echo "llama-cpp: $$t was not built" >&2; exit 1; }; \
+		f="$$(find $(H3_LLAMA_CPP_BUILDDIR) -type f -name $$t -perm -u+x | head -n1)"; \
+		test -n "$$f" || { echo "h3-llama-cpp: $$t was not built" >&2; exit 1; }; \
 		$(INSTALL) -D -m 0755 "$$f" $(TARGET_DIR)/usr/bin/$$t || exit 1; \
 	done
 endef

@@ -1,7 +1,7 @@
 menu "H3 Linux"
 source "$BR2_EXTERNAL_H3_PATH/package/h3-guard/Config.in"
 source "$BR2_EXTERNAL_H3_PATH/package/stable-diffusion-cpp/Config.in"
-source "$BR2_EXTERNAL_H3_PATH/package/llama-cpp/Config.in"
+source "$BR2_EXTERNAL_H3_PATH/package/h3-llama-cpp/Config.in"
 source "$BR2_EXTERNAL_H3_PATH/package/qrtr/Config.in"
 source "$BR2_EXTERNAL_H3_PATH/package/rmtfs/Config.in"
 source "$BR2_EXTERNAL_H3_PATH/package/tqftpserv/Config.in"
