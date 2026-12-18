@@ -9,11 +9,12 @@
 # are null. Read-only: writes nothing except to stdout.
 set -u
 
+TAB=$(printf '\t')
 jesc() { # JSON-escape stdin (multi-line) into a quoted string
-	awk 'BEGIN { ORS = ""; printf "\"" }
-	{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "")
-	  if (NR > 1) printf "\\n"; printf "%s", $0 }
-	END { printf "\"" }'
+	# sed does the escaping: BusyBox awk and gawk disagree about backslashes
+	# in gsub() replacements, which left quotes unescaped on the device.
+	tr -d '\000-\010\013-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$TAB/\\\\t/g" | \
+		awk 'BEGIN { ORS = ""; printf "\"" } { if (NR > 1) printf "\\n"; printf "%s", $0 } END { printf "\"" }'
 }
 js() { printf '%s' "$1" | jesc; }
 num() { case "${1:-}" in ''|*[!0-9.-]*) printf null ;; *) printf '%s' "$1" ;; esac; }
@@ -28,7 +29,7 @@ section_meta() {
 	printf '"model":%s,' "$(tr -d '\0' < /proc/device-tree/model 2>/dev/null | jesc)"
 	printf '"compatible":%s,' "$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null | jesc)"
 	printf '"kernel":%s,' "$(uname -r | jesc)"
-	printf '"cmdline":%s,' "$(jesc < /proc/cmdline)"
+	printf '"cmdline":%s,' "$(cat /proc/cmdline 2>/dev/null | jesc)"
 	printf '"h3_release":%s}' "$(cat /etc/h3-release 2>/dev/null | jesc)"
 }
 
@@ -53,7 +54,7 @@ section_memory() {
 	done
 	printf '"zram_mm_stat":%s,' "$(js "$(rd /sys/block/zram0/mm_stat)")"
 	printf '"zram_algorithm":%s,' "$(js "$(rd /sys/block/zram0/comp_algorithm)")"
-	printf '"swaps":%s,' "$(jesc < /proc/swaps)"
+	printf '"swaps":%s,' "$(cat /proc/swaps 2>/dev/null | jesc)"
 	printf '"thp":%s,' "$(js "$(rd /sys/kernel/mm/transparent_hugepage/enabled)")"
 	printf '"psi_memory":%s,"psi_cpu":%s,"psi_io":%s,' \
 		"$(cat /proc/pressure/memory 2>/dev/null | jesc)" \
