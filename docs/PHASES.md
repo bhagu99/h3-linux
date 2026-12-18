@@ -57,6 +57,8 @@ Second boot (2026-12-19), CI image from 2848f8a repacked with the five scripts c
 First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 
 * P2.1 battery, one comparison at full charge: Android two minutes before the boot read 100 %, 4339 mV, 29.7 °C; H3 Linux (`bq27411-0`) read 100 %, 4339 mV, 29.6 °C. A comparison while discharging is still to do.
+* Battery under load (240 s of 8-core load under `h3-guard`, then 180 s idle, PC USB port; `battery-load-test.csv`): the battery supplied up to 0.88 A during load, so the load draws more than the 500 mA USB input. The gauge went from 100 % to 90 % (3817 → 3420 mAh, most of it in the first 30 s). **Open: no recharge was seen.** For 4 minutes of idle afterwards the battery current stayed at 0 with the gauge at 90 % and both the battery and the charger still reporting `Full`; the charger's own current and voltage readings were 0 throughout. So the phone ran from USB power at idle, but charging back up under H3 Linux is not demonstrated. Sampled peak temperature under the guard in this run: 91.3 °C.
+* `h3-storage status` on the phone (read-only): found `userdata`, no recognisable filesystem (Android's is encrypted), "not formatted by h3-storage". `blkid`, `mkfs.ext4` and `mkfs.f2fs` are in the image.
 * P2.4 touch: **met.** `evtest` on the `Synaptics S3706B` recorded 7,377 events in 25 s of tapping and swiping: 24 touch-downs, X from 22 to 1055 (range 0–1079), Y from 28 to 2339 (range 0–2339).
 * P2.3 Wi-Fi: all four remote processors are `offline` and their firmware files are missing, as expected before firmware extraction.
 
