@@ -23,7 +23,7 @@ part() { # part <kernel name> <GPT name> <512-byte sectors>
 	: > "$T/dev/$1"
 }
 reset() {
-	rm -rf "$T/sys" "$T/dev" "$T/data" "$T/log" "$T/blkid"; : > "$T/mounts"; : > "$T/log"
+	rm -rf "${T:?}/sys" "${T:?}/dev" "${T:?}/data" "${T:?}/log" "${T:?}/blkid"; : > "$T/mounts"; : > "$T/log"
 	part sda17 userdata 465000000   # ~221 GiB
 	part sda2 persist 65536
 	part sda3 userdata_bak 465000000

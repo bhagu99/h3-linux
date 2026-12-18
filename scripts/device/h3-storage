@@ -60,7 +60,8 @@ status() {
 	part=$(find_part); dev="$DEV/$part"
 	type=$(field "$dev" TYPE); label=$(field "$dev" LABEL); at=$(mounted_at "$dev")
 	echo "partition:  $dev (GPT name $PARTNAME, $(size_gib "$part") GiB)"
-	echo "filesystem: ${type:-none recognised (Android's is encrypted)}${label:+, label $label}"
+	[ -n "$type" ] || type="none recognised (the Android one is encrypted)"
+	echo "filesystem: $type${label:+, label $label}"
 	if [ "$label" = "$LABEL" ]; then
 		echo "h3 data:    yes${at:+, mounted at $at}"
 		[ -n "$at" ] && df -h "$at" | tail -n1

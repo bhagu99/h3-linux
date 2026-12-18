@@ -21,7 +21,7 @@ SUB=qcom/sdm845/OnePlus/enchilada
 
 part() { mkdir -p "$T/sys/$1" "$T/dev"; printf 'DEVNAME=%s\nPARTNAME=%s\n' "$1" "$2" > "$T/sys/$1/uevent"; : > "$T/dev/$1"; }
 reset() {
-	rm -rf "$T/run" "$T/sys" "$T/dev" "$T/dt" "$T/fw" "$T/net" "$T/tq" "$T/log" "$T/src"; : > "$T/log"
+	rm -rf "${T:?}/run" "${T:?}/sys" "${T:?}/dev" "${T:?}/dt" "${T:?}/fw" "${T:?}/net" "${T:?}/tq" "${T:?}/log" "${T:?}/src"; : > "$T/log"
 	part sde32 modem_b; part sde4 modem_a; part sdf2 modemst1; part sdf3 modemst2; part sdf4 fsg; part sdf5 fsc
 	part sda2 persist; part sda17 userdata
 	: > "$T/dev/qcom_rmtfs_mem1"
