@@ -10,7 +10,7 @@ Status key: **built** = the code exists and CI builds it · **unverified** = not
 | Phase | Status |
 |---|---|
 | 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI image, report `20261219-011834`). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
-| 2 Hardware init | 6T: touch (P2.4) and Wi-Fi scan (P2.3) **met**; battery readings match Android at one point, recharging not seen; storage tool written, waiting for the owner's decision. 7 Pro: battery monitoring patch written (unverified). |
+| 2 Hardware init | 6T: touch (P2.4) and Wi-Fi scan (P2.3) **met**; storage (P2.2, manual mount) and swap on storage (P2.5) **met**; battery readings match Android at one point, recharging not seen; mounting `/data` automatically at boot is untested. 7 Pro: battery monitoring patch written (unverified). |
 | 3 GPU | 7 Pro: DTS patch. 6T: GPU already enabled upstream. Both: Mesa Turnip Buildroot patch, firmware extraction written (unverified) |
 | 4 Small LLM on CPU | engine package builds in CI (`build-inference.yml`); no device run |
 | 5 Image generation | not started |
@@ -57,6 +57,8 @@ Second boot (2026-12-19), CI image from 2848f8a repacked with the five scripts c
 Third boot (2026-12-19), **unmodified CI image** (run 50371787109, commit c8fc4c1; kernel artifact reused from run 47553676341 because the postmarketOS config server was down, kernel inputs unchanged): Phase 1 **ACCEPTED**, all gates pass, T1 332 MiB, report `20261219-011834`.
 
 P2.3 Wi-Fi on that boot: **met.** `h3-wifi start` mounted `modem_a` read-only, the modem processor reached `running` in about 2 s, `ath10k_snoc` loaded the WCN3990 firmware (WLAN.HL.2.0.c8-00050) and `wlan0` appeared 7 s after the command. `h3-wifi scan` listed 5 networks (-37 to -88 dBm). Notes: the driver reports "invalid MAC address; choosing random", so the address changes every boot; `rmtfs` rejected the modem's requests for OnePlus-specific backup areas (`oem_stanvbk`, `oem_dycnvbk`, `modem_fsg_oem_*`), which H3 Linux deliberately does not hand over. Joining a network is untested.
+
+P2.2 storage and P2.5 swap (2026-12-19, same CI image, after the owner's explicit approval): `h3-storage format ext4` erased `userdata` (`/dev/sda17`, 229 GiB) and made the `h3data` filesystem; mounted at `/data` with 224.5 GiB free. A 64 MiB random file and its SHA-256 survived unmount, a restart through the bootloader and a fresh boot: checksum OK. `h3-swap set 8 /data` created an 8 GiB swap file at priority 10 next to zram (priority 100), leaving 216 GiB free. Found on the way: BusyBox `blkid` in the image reports the label but no filesystem type, so `h3-storage mount` failed until it learned to try ext4 and f2fs when the label is ours (the fixed script was copied to the phone by hand; the boot-time mount by `S15h3-data` needs the next image to be confirmed). Android on this phone no longer starts until `userdata` is formatted from recovery or stock is reflashed.
 
 First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 

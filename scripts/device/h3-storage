@@ -60,7 +60,7 @@ status() {
 	part=$(find_part); dev="$DEV/$part"
 	type=$(field "$dev" TYPE); label=$(field "$dev" LABEL); at=$(mounted_at "$dev")
 	echo "partition:  $dev (GPT name $PARTNAME, $(size_gib "$part") GiB)"
-	[ -n "$type" ] || type="none recognised (the Android one is encrypted)"
+	[ -n "$type" ] || type="not reported by blkid"
 	echo "filesystem: $type${label:+, label $label}"
 	if [ "$label" = "$LABEL" ]; then
 		echo "h3 data:    yes${at:+, mounted at $at}"
@@ -117,14 +117,22 @@ do_mount() {
 	if [ -n "$at" ]; then echo "h3-storage: $dev already mounted at $at"; return 0; fi
 	label=$(field "$dev" LABEL); type=$(field "$dev" TYPE)
 	[ "$label" = "$LABEL" ] || die "$dev was not formatted by h3-storage (label '${label}'): not mounting"
+	# BusyBox blkid built without FEATURE_BLKID_TYPE reports the label but no
+	# type: the label proves the filesystem is ours, so try both types.
 	case "$type" in
-	ext4) ;;
-	f2fs) modprobe -q f2fs 2>/dev/null || true ;;
-	*) die "$dev has filesystem '$type', expected ext4 or f2fs" ;;
+	ext4|f2fs) types="$type" ;;
+	"") types="ext4 f2fs" ;;
+	*) die "$dev has filesystem \"$type\", expected ext4 or f2fs" ;;
 	esac
 	mkdir -p "$MNT"
-	mount -t "$type" -o noatime "$dev" "$MNT"
-	echo "h3-storage: $dev ($type) mounted at $MNT"
+	for t in $types; do
+		[ "$t" = f2fs ] && { modprobe -q f2fs 2>/dev/null || true; }
+		if mount -t "$t" -o noatime "$dev" "$MNT" 2>/dev/null; then
+			echo "h3-storage: $dev ($t) mounted at $MNT"
+			return 0
+		fi
+	done
+	die "could not mount $dev as $types"
 }
 
 do_unmount() {

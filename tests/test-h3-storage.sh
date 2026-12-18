@@ -119,6 +119,14 @@ check "status shows h3 data mounted" 'echo "$out" | grep -q "h3 data:    yes, mo
 out="$(sh "$S" unmount 2>&1)"; rc=$?
 check "unmount" '[ $rc -eq 0 ] && grep -q "^umount" "$T/log"'
 
+# 5b. a blkid that reports the label but no type (BusyBox without BLKID_TYPE)
+reset; mkdir -p "$T/blkid"; echo 'LABEL="h3data" UUID="1-2"' > "$T/blkid/sda17"
+out="$(sh "$S" mount 2>&1)"; rc=$?
+check "mount works when blkid reports no type" '[ $rc -eq 0 ] && grep -q "^mount -t ext4 -o noatime .*/dev/sda17 " "$T/log"'
+reset; mkdir -p "$T/blkid"; echo 'UUID="1-2"' > "$T/blkid/sda17"
+out="$(sh "$S" mount 2>&1)"; rc=$?
+check "mount still refuses a filesystem without our label" '[ $rc -ne 0 ] && ! grep -q "^mount" "$T/log"'
+
 # 6. no boot script may format
 check "no init script calls format" '! grep -rn "h3-storage format\|mkfs" "$ROOT/rootfs/overlay/etc/init.d/"'
 

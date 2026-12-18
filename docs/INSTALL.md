@@ -134,7 +134,7 @@ h3-storage mount      # mounts it at /data
 * `format` opens only the partition whose name is exactly `userdata`, refuses if it is mounted, and writes nothing unless the phrase `erase userdata` is typed (or passed with `--confirm`). `format f2fs` makes f2fs instead of ext4.
 * `mount` accepts only a filesystem that `h3-storage format` made (label `h3data`), so Android's filesystem is never mounted or changed.
 * At boot, H3 Linux mounts `/data` by itself only when that label is present. No boot script formats anything.
-* Before you format: copy the partition backup (section 4) and your file backup somewhere safe. Status: tested against fakes (`tests/test-h3-storage.sh`); **unverified on hardware**.
+* Before you format: copy the partition backup (section 4) and your file backup somewhere safe. Status: format, mount, surviving a restart and an 8 GiB swap file confirmed on a OnePlus 6T (docs/PHASES.md); mounting automatically at boot is not yet confirmed.
 
 ### Wi-Fi (Phase 2, off by default, unverified on hardware)
 
