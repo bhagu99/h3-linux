@@ -9,8 +9,8 @@ Status key: **built** = the code exists and CI builds it · **unverified** = not
 
 | Phase | Status |
 |---|---|
-| 1 Linux boot | built for both devices, **unverified** |
-| 2 Hardware init | 7 Pro: battery monitoring patch written (unverified). 6T: battery enabled by the upstream DTS (unverified). Storage decision pending on both. |
+| 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI image, report `20261219-011834`). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
+| 2 Hardware init | 6T: touch (P2.4) and Wi-Fi scan (P2.3) **met**; battery readings match Android at one point, recharging not seen; storage tool written, waiting for the owner's decision. 7 Pro: battery monitoring patch written (unverified). |
 | 3 GPU | 7 Pro: DTS patch. 6T: GPU already enabled upstream. Both: Mesa Turnip Buildroot patch, firmware extraction written (unverified) |
 | 4 Small LLM on CPU | engine package builds in CI (`build-inference.yml`); no device run |
 | 5 Image generation | not started |
@@ -53,6 +53,10 @@ Phase 1 gates P1.1–P1.7 passed and T1 was met (332 MiB) on an image built by C
 * `h3-guard` checks free storage on `/` unless told otherwise, and the RAM root has 0 MB free, so a command wrapped by hand needs `-s storage_path=DIR` or `-s storage_min_free_mb=0` (the test above used the latter). `h3-generate` already passes its output folder. The boot-time sensor monitor now has this limit switched off.
 
 Second boot (2026-12-19), CI image from 2848f8a repacked with the five scripts changed since (`S01h3-early`, `S05h3-zram`, `S10h3-usb`, `h3-diag`, `h3-bench`), reports collected with the unmodified `collect-report.ps1`: Phase 1 **ACCEPTED** by `tests/phase1-acceptance.py`, T1 339 MiB. USB link about 20 s after `fastboot boot`. With the cursor hidden there were 0 "vblank wait timed out" warnings after 87 s and the load average was 0.31 (first boot: one warning every 1.3 s, load 1.0). Still not a CI-built image.
+
+Third boot (2026-12-19), **unmodified CI image** (run 50371787109, commit c8fc4c1; kernel artifact reused from run 47553676341 because the postmarketOS config server was down, kernel inputs unchanged): Phase 1 **ACCEPTED**, all gates pass, T1 332 MiB, report `20261219-011834`.
+
+P2.3 Wi-Fi on that boot: **met.** `h3-wifi start` mounted `modem_a` read-only, the modem processor reached `running` in about 2 s, `ath10k_snoc` loaded the WCN3990 firmware (WLAN.HL.2.0.c8-00050) and `wlan0` appeared 7 s after the command. `h3-wifi scan` listed 5 networks (-37 to -88 dBm). Notes: the driver reports "invalid MAC address; choosing random", so the address changes every boot; `rmtfs` rejected the modem's requests for OnePlus-specific backup areas (`oem_stanvbk`, `oem_dycnvbk`, `modem_fsg_oem_*`), which H3 Linux deliberately does not hand over. Joining a network is untested.
 
 First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 
