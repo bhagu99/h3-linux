@@ -6,10 +6,16 @@ on:
   pull_request:
     paths-ignore: ["docs/**", "**.md"]
   workflow_dispatch:
+    inputs:
+      kernel_run_id:
+        description: "Reuse the kernel built by this earlier build-os run (its run id) instead of building it. Only valid while the kernel inputs are unchanged since that run."
+        type: string
+        default: ""
   workflow_call:
 
 permissions:
   contents: read
+  actions: read # download the kernel artifact of an earlier run
 
 # A newer push to the same branch replaces the run still in progress.
 # (Called from release.yml the group name is the caller's, so no clash.)
@@ -46,6 +52,7 @@ jobs:
         run: python tests/test-partitions.py
 
   kernel:
+    if: ${{ !inputs.kernel_run_id }}
     uses: ./.github/workflows/build-kernel.yml
     with:
       phase: "1"
@@ -54,6 +61,8 @@ jobs:
   rootfs:
     name: rootfs (${{ matrix.device }})
     needs: [tests, kernel]
+    # Runs after a fresh kernel build, or with a reused kernel (kernel job skipped).
+    if: ${{ !cancelled() && needs.tests.result == 'success' && (needs.kernel.result == 'success' || needs.kernel.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -85,6 +94,11 @@ jobs:
         with:
           name: kernel-${{ matrix.device }}-phase1
           path: out/kernel
+          run-id: ${{ inputs.kernel_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Kernel in use
+        run: cat out/kernel/kernel-manifest.json
 
       - name: Build root filesystem
         run: bash scripts/build-rootfs.sh
