@@ -26,6 +26,7 @@ install -D -m 0755 "$H3_ROOT/scripts/device/h3-profile"     "$TARGET/usr/bin/h3-
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-swap"        "$TARGET/usr/bin/h3-swap"
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-storage"     "$TARGET/usr/bin/h3-storage"
 install -D -m 0755 "$H3_ROOT/scripts/device/h3-wifi"        "$TARGET/usr/bin/h3-wifi"
+install -D -m 0755 "$H3_ROOT/scripts/device/h3-gpu"         "$TARGET/usr/bin/h3-gpu"
 install -D -m 0755 "$H3_ROOT/inference/minimax-h3/h3-generate" "$TARGET/usr/bin/h3-generate"
 
 # Optional user-supplied firmware (never set in CI).

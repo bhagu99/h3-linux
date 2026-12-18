@@ -1,0 +1,116 @@
+#!/bin/sh
+# h3-gpu: GPU firmware and status.
+#
+#   h3-gpu firmware   make the GPU firmware visible to the kernel
+#   h3-gpu status     firmware files, GPU state, clock
+#
+# The Adreno GPU needs three files. Two are public (a630_sqe.fw, a630_gmu.bin
+# on SDM845; they come with the image when it is built with the gpu-vulkan
+# options). The third, the "zap shader", is signed for this phone model and
+# may not be redistributed, so it is never copied into H3 Linux: this tool
+# mounts the phone's own Android "vendor" partition READ-ONLY (ext4, noload:
+# not even the journal is replayed) and links the files from there. Any
+# public file the image lacks is linked from the same place.
+#
+# The kernel loads the files the first time the GPU is opened, so running
+# this at boot is early enough.
+set -eu
+
+RUN="${H3_RUN_DIR:-/run/h3}"
+SYS="${H3_SYS_BLOCK:-/sys/class/block}"
+DEV="${H3_DEV_DIR:-/dev}"
+DT="${H3_DT_DIR:-/proc/device-tree}"
+FWROOT="${H3_FW_ROOT:-/lib/firmware}"
+DEBUG="${H3_DEBUGFS:-/sys/kernel/debug}"
+MNT="$RUN/vendor-fw"
+
+die() { echo "h3-gpu: $*" >&2; exit 1; }
+
+part_by_name() {
+	for u in "$SYS"/*/uevent; do
+		[ -r "$u" ] || continue
+		if grep -qx "PARTNAME=$1" "$u"; then basename "$(dirname "$u")"; return 0; fi
+	done
+	return 1
+}
+
+# Path under /lib/firmware the device tree asks for, for example
+# qcom/sdm845/OnePlus/enchilada/a630_zap.mbn.
+zap_name() {
+	for n in "$DT"/soc@0/gpu@*/zap-shader; do
+		[ -r "$n/firmware-name" ] || continue
+		tr '\0' '\n' < "$n/firmware-name" | head -n1
+		return 0
+	done
+	return 1
+}
+
+mount_vendor() {
+	ls "$MNT"/firmware/*_zap.* >/dev/null 2>&1 && return 0
+	suffix=$(sed -n 's/.*androidboot\.slot_suffix=\(_[ab]\).*/\1/p' /proc/cmdline 2>/dev/null || true)
+	mkdir -p "$MNT"
+	for name in "vendor$suffix" vendor_a vendor_b vendor; do
+		p=$(part_by_name "$name") || continue
+		mount -t ext4 -o ro,noload "$DEV/$p" "$MNT" 2>/dev/null || continue
+		if ls "$MNT"/firmware/*_zap.* >/dev/null 2>&1; then
+			echo "gpu: $name ($DEV/$p) mounted read-only"
+			return 0
+		fi
+		umount "$MNT"
+	done
+	die "no vendor partition with a zap shader found"
+}
+
+firmware() {
+	zap=$(zap_name) || die "the device tree names no zap shader"
+	[ -n "$zap" ] || die "the device tree names no zap shader"
+	base=$(basename "$zap"); base="${base%.*}"   # a630_zap
+	chip="${base%_zap}"                           # a630
+	if [ -e "$FWROOT/$zap" ] && [ -e "$FWROOT/qcom/${chip}_sqe.fw" ] && [ -e "$FWROOT/qcom/${chip}_gmu.bin" ]; then
+		echo "gpu: firmware already in place"
+		return 0
+	fi
+	mount_vendor
+	src="$MNT/firmware"
+	mkdir -p "$(dirname "$FWROOT/$zap")" "$FWROOT/qcom"
+	if [ -r "$src/$base.elf" ]; then
+		# One complete file: nothing else to load.
+		ln -sf "$src/$base.elf" "$FWROOT/$zap"
+	elif [ -r "$src/$base.mdt" ]; then
+		# Header plus segments; the kernel loads NAME.bNN from the same directory.
+		ln -sf "$src/$base.mdt" "$FWROOT/$zap"
+		for f in "$src/$base".b[0-9][0-9]; do
+			[ -e "$f" ] && ln -sf "$f" "$(dirname "$FWROOT/$zap")/$(basename "$f")"
+		done
+	else
+		die "$base.elf / $base.mdt not found on the vendor partition"
+	fi
+	for f in "${chip}_sqe.fw" "${chip}_gmu.bin"; do
+		[ -e "$FWROOT/qcom/$f" ] && continue
+		[ -r "$src/$f" ] || die "$f is neither in the image nor on the vendor partition"
+		ln -sf "$src/$f" "$FWROOT/qcom/$f"
+	done
+	echo "gpu: firmware linked ($zap)"
+}
+
+status() {
+	zap=$(zap_name 2>/dev/null) || zap=""
+	for f in $zap qcom/a630_sqe.fw qcom/a630_gmu.bin; do
+		if [ -e "$FWROOT/$f" ]; then echo "firmware $f: present"; else echo "firmware $f: missing"; fi
+	done
+	ls /dev/dri 2>/dev/null | tr '\n' ' '; echo
+	grep -q " $DEBUG " /proc/mounts 2>/dev/null || mount -t debugfs none "$DEBUG" 2>/dev/null || true
+	for g in "$DEBUG"/dri/*/gpu; do
+		[ -r "$g" ] && { sed -n '2,3p' "$g"; break; }
+	done
+	for d in /sys/class/devfreq/*gpu*; do
+		[ -r "$d/cur_freq" ] && echo "clock: $(cat "$d/cur_freq") Hz, governor $(cat "$d/governor")"
+	done
+	return 0
+}
+
+case "${1:-}" in
+firmware) firmware ;;
+status) status ;;
+*) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

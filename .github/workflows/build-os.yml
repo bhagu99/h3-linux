@@ -74,6 +74,8 @@ jobs:
     env:
       H3_PHASE: "1"
       H3_DEVICE: ${{ matrix.device }}
+      # Mesa Turnip, the Vulkan loader, vulkaninfo and the public Adreno firmware.
+      H3_BR_FRAGMENTS: gpu-vulkan
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

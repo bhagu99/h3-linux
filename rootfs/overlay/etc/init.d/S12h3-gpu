@@ -1,0 +1,9 @@
+#!/bin/sh
+# Make the GPU firmware visible before anything opens the GPU. Read-only:
+# see h3-gpu. A phone without the files only loses the GPU, never the boot.
+case "$1" in
+start)
+	h3-gpu firmware 2>&1 | sed 's/^h3-gpu: /gpu: /' || true
+	;;
+esac
+exit 0

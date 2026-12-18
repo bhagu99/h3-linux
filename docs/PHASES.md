@@ -83,9 +83,13 @@ First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 | Gate | Criterion |
 |---|---|
 | P3.1 | `H3_PHASE=3` kernel + extracted zap shader: `/dev/dri/renderD128` exists, `dmesg` shows the a6xx GPU initialized, no zap/GMU errors |
-| P3.2 | `vulkaninfo --summary` lists Turnip on Adreno 640 |
+| P3.2 | `vulkaninfo --summary` lists Turnip on the phone's GPU (Adreno 630 on the OnePlus 6T, Adreno 640 on the 7 Pro) |
 | P3.3 | A Vulkan compute correctness test (ggml `test-backend-ops` for the Vulkan backend, or equivalent) passes, against the CPU reference |
 | P3.4 | Measured: FP32/FP16 matmul throughput, `maxMemoryAllocationSize`, heap sizes, recorded in a benchmark JSON |
+
+### Measured on a OnePlus 6T (2026-12-19)
+
+P3.1, done by hand on the Phase 1/2 CI image (no `H3_PHASE=3` kernel is needed on the 6T): Android's `vendor_a` partition mounted read-only (`ext4`, `noload`) holds `a630_sqe.fw`, `a630_gmu.bin` and the zap shader both split (`a630_zap.mdt` + 3 segments) and as one file (`a630_zap.elf`). With the three files linked into `/lib/firmware` (the zap shader as the `.elf`), opening `/dev/dri/renderD128` loaded the firmware and debugfs reported `gpu-initialized: 1`, `revision: 630 (06030002)`, with no zap or GMU error in the kernel log. `h3-gpu firmware` now does this at boot; that script and the Vulkan userspace are **not yet run on hardware**.
 
 ## Phase 4: Small LLM inference
 P4.1: a small quantized model (for example Qwen3-0.6B Q4) produces deterministic output matching a desktop reference with the same seed, on CPU and (if P3 passed) Vulkan. P4.2: tokens/s measured.
