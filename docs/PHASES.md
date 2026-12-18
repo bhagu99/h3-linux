@@ -57,7 +57,7 @@ Second boot (2026-12-19), CI image from 2848f8a repacked with the five scripts c
 First Phase 2 readings from the same boot (the 6T needs no `H3_PHASE=2` kernel):
 
 * P2.1 battery, one comparison at full charge: Android two minutes before the boot read 100 %, 4339 mV, 29.7 °C; H3 Linux (`bq27411-0`) read 100 %, 4339 mV, 29.6 °C. A comparison while discharging is still to do.
-* P2.4 touch: the `Synaptics S3706B` input device is present and `evtest` is installed; no touch events recorded yet.
+* P2.4 touch: **met.** `evtest` on the `Synaptics S3706B` recorded 7,377 events in 25 s of tapping and swiping: 24 touch-downs, X from 22 to 1055 (range 0–1079), Y from 28 to 2339 (range 0–2339).
 * P2.3 Wi-Fi: all four remote processors are `offline` and their firmware files are missing, as expected before firmware extraction.
 
 ## Phase 2: Hardware initialization
