@@ -31,6 +31,17 @@ log()  { printf '\033[1;34m[h3]\033[0m %s\n' "$*" >&2; }
 warn() { printf '\033[1;33m[h3] WARNING:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[h3] ERROR:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# Run a network command again after a failure: servers answer 502 now and
+# then. Waits 15, 30, 60, 120 s (H3_RETRY_WAIT sets the first wait).
+retry() {
+	local n=1 wait="${H3_RETRY_WAIT:-15}"
+	until "$@"; do
+		[ "$n" -ge 5 ] && return 1
+		warn "attempt $n failed, trying again in $wait s: $*"
+		sleep "$wait"; n=$((n + 1)); wait=$((wait * 2))
+	done
+}
+
 need() {
 	local missing=()
 	for c in "$@"; do command -v "$c" >/dev/null 2>&1 || missing+=("$c"); done
@@ -51,7 +62,7 @@ git_fetch_pinned() {
 	have="$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null || true)"
 	if [ "$have" != "$want" ]; then
 		log "fetching $url ($ref)"
-		git -C "$dir" fetch -q --depth 1 origin "$ref"
+		retry git -C "$dir" fetch -q --depth 1 origin "$ref"
 		git -C "$dir" checkout -q --force FETCH_HEAD
 		have="$(git -C "$dir" rev-parse HEAD)"
 	fi

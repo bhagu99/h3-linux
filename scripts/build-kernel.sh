@@ -34,7 +34,7 @@ if [ ! -d "$PMA/.git" ]; then
 fi
 if ! git -C "$PMA" cat-file -e "$PMAPORTS_COMMIT^{commit}" 2>/dev/null; then
 	log "fetching pmaports $PMAPORTS_COMMIT (kernel config only)"
-	git -C "$PMA" fetch -q --depth 1 --filter=blob:none origin "$PMAPORTS_COMMIT"
+	retry git -C "$PMA" fetch -q --depth 1 --filter=blob:none origin "$PMAPORTS_COMMIT"
 fi
 BASE_CONFIG="$H3_BUILD/kernel/base.config"
 git -C "$PMA" show "$PMAPORTS_COMMIT:$PMAPORTS_KCONFIG_PATH" > "$BASE_CONFIG"

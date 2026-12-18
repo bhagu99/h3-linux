@@ -58,8 +58,12 @@ jobs:
       - name: Cache kernel source
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: build/${{ matrix.device }}/kernel/src
-          key: kernel-src-${{ matrix.device }}-${{ hashFiles(format('device/{0}/device.conf', matrix.device)) }}
+          # pmaports holds the pinned postmarketOS kernel config: once cached,
+          # a build no longer depends on that server being up.
+          path: |
+            build/${{ matrix.device }}/kernel/src
+            build/${{ matrix.device }}/kernel/pmaports
+          key: kernel-src-v2-${{ matrix.device }}-${{ hashFiles(format('device/{0}/device.conf', matrix.device), 'versions.lock') }}
 
       - name: Build kernel, DTB, modules
         run: bash scripts/build-kernel.sh
