@@ -29,6 +29,12 @@ H3_LLAMA_CPP_CONF_OPTS = \
 	-DGGML_NATIVE=OFF \
 	-DGGML_OPENMP=OFF
 
+# Per-device instruction set for ggml's CPU code (see buildroot/Config.in).
+H3_LLAMA_CPP_GGML_ARM_ARCH = $(call qstrip,$(BR2_PACKAGE_H3_GGML_ARM_ARCH))
+ifneq ($(H3_LLAMA_CPP_GGML_ARM_ARCH),)
+H3_LLAMA_CPP_CONF_OPTS += -DGGML_CPU_ARM_ARCH=$(H3_LLAMA_CPP_GGML_ARM_ARCH)
+endif
+
 ifeq ($(BR2_PACKAGE_H3_LLAMA_CPP_VULKAN),y)
 H3_LLAMA_CPP_DEPENDENCIES += vulkan-headers vulkan-loader spirv-headers
 # glslc must come from the build host; vulkan-shaders-gen is built for the

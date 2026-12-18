@@ -97,6 +97,8 @@ First P3.4 numbers, from `vulkaninfo` (not yet from a benchmark): one device-loc
 
 Bootloader limit found on the way: the 6T's bootloader starts a 35.7 MB ramdisk but not a 46.5 MB or 54.9 MB one (it answers "Booting OKAY" and returns to fastboot). `device/oneplus-fajita/bootimg.conf` records both sizes; the build warns above the largest size known to work and fails at the smallest known not to.
 
+P3.3 (2026-12-19): **not met on the stock driver.** ggml's `test-backend-ops` (built by CI run 50385080281 from the ggml inside the pinned stable-diffusion.cpp) was run on the phone under `h3-guard` with `-b Vulkan0`. It stopped before the first test: `ggml_vulkan: device Vulkan0 does not support 16-bit storage`, then `Unsupported device`. ggml's Vulkan backend refuses every device without the Vulkan feature `storageBuffer16BitAccess` (the same check is in the pinned llama.cpp, `ggml-vulkan.cpp`). Mesa 26.0.1 sets that feature from `storage_16bit` in `src/freedreno/common/freedreno_devices.py`, which is on for the a650 generation and later and off for the Adreno 630 (`a6xx_gen1`) and the Adreno 640 (`a6xx_gen2`). So with this Mesa neither the OnePlus 6T nor the 7 Pro can use ggml's Vulkan backend, for stable-diffusion.cpp or llama.cpp. `sd-cli --list-devices` still lists `Vulkan0`; listing does not run this check.
+
 ## Phase 4: Small LLM inference
 P4.1: a small quantized model (for example Qwen3-0.6B Q4) produces deterministic output matching a desktop reference with the same seed, on CPU and (if P3 passed) Vulkan. P4.2: tokens/s measured.
 
