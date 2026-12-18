@@ -19,20 +19,27 @@ PROPS = {"ro.product.model": "Fake Phone", "ro.product.device": "fakedev",
          "ro.boot.slot_suffix": "_a"}
 
 
+DEV = {"persist": "sdz1", "modemst1": "sdz2", "boot_b": "sdz10"}   # sdz1 is not the disk of sdz10
+
+
 def part(path):
-    return os.path.join(F, "by-name", path[len(BLK):])
+    dev = path[len(BLK):]
+    return os.path.join(F, "by-name", {v: k for k, v in DEV.items()}.get(dev, dev))
 
 
 def root_cmd(cmd):
     """Run a command that needs root; returns an exit code."""
     if "blockdev --getsize64" in cmd:
         for n in sorted(os.listdir(os.path.join(F, "by-name"))):
-            print("%s %s%s %d" % (n, BLK, n, os.path.getsize(os.path.join(F, "by-name", n))))
+            # "sdz" is a whole disk; "sdz1" and "sdz2" are partitions on it.
+            print("%s %s%s %d" % (n, BLK, DEV.get(n, n), os.path.getsize(os.path.join(F, "by-name", n))))
         return 0
-    m = re.fullmatch(r"dd if=(\S+) bs=\d+ 2>/dev/null", cmd)
+    m = re.fullmatch(r"dd if=(\S+) bs=(\d+)(?: count=(\d+))? 2>/dev/null", cmd)
     if m:
         with open(part(m.group(1)), "rb") as f:
             data = f.read()
+        if m.group(3):
+            data = data[: int(m.group(2)) * int(m.group(3))]
         if os.environ.get("FAKE_SHORT") and os.environ["FAKE_SHORT"] in m.group(1):
             data = data[: len(data) // 2]      # the phone went away mid-read
         sys.stdout.buffer.write(data)

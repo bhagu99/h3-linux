@@ -49,7 +49,8 @@ try:
     P = os.path.join(T, "phone")
     os.makedirs(os.path.join(P, "by-name"))
     parts = {"boot_a": 3 << 20, "boot_b": 3 << 20, "system_a": 5 << 20, "persist": 65536,
-             "modemst1": 4096, "metadata_inuse": 8192, "misc": 0, "userdata": 1 << 20}
+             "modemst1": 4096, "metadata_inuse": 8192, "misc": 0, "userdata": 1 << 20,
+             "sdz": 9 << 20}     # a whole disk holding persist and modemst1
     for n, size in parts.items():
         with open(os.path.join(P, "by-name", n), "wb") as f:
             f.write(os.urandom(size))
@@ -78,6 +79,11 @@ try:
     check("userdata skipped by default", not os.path.exists(os.path.join(B, "userdata.img"))
           and st["userdata"]["status"].startswith("skipped"))
     check("empty partition skipped", st["misc"]["status"] == "skipped: empty")
+    check("whole disk not copied, only its partition table", not os.path.exists(os.path.join(B, "sdz.img"))
+          and st["sdz"]["status"].startswith("skipped: whole disk")
+          and os.path.getsize(os.path.join(B, "gpt-sdz.bin")) == 24576)
+    check("a partition whose number prefixes another (sdz1, sdz10) is not taken for a disk",
+          st["persist"]["status"] == "ok" and not os.path.exists(os.path.join(B, "gpt-persist.bin")))
     check("phone details recorded", man["phone"]["serial"] == "SER123" and man["access"] == "su")
 
     rc, out = tool("backup", B)

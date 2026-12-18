@@ -149,6 +149,11 @@ class Phone:
             die("could not list the partitions (/dev/block/.../by-name): " + (err.strip() or "no output"))
         return sorted(parts, key=lambda p: p["name"])
 
+    def head(self, block, nbytes):
+        """First bytes of a block device (its partition table)."""
+        cmd = self.adb + ["exec-out", self.wrap("dd if=%s bs=4096 count=%d 2>/dev/null" % (block, nbytes // 4096))]
+        return subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+
     def phone_sha256(self, block):
         code, out, _ = self.root("sha256sum " + block)
         m = re.match(r"([0-9a-f]{64})\s", out)
@@ -242,10 +247,20 @@ def cmd_backup(a):
         if unknown:
             die("no such partition on the phone: " + ", ".join(sorted(unknown)))
     man = {"format": 1, "phone": phone, "access": ph.access, "partitions": []}
+    # Android's by-name directory also links whole disks (sda, mmcblk0, ...).
+    # They contain every partition, user data included: never copy them whole.
+    # sda -> sda1, sda12; mmcblk0 -> mmcblk0p1. (sde1 is NOT the disk of sde10.)
+    def is_disk(p):
+        suffix = r"p\d+" if p["block"][-1].isdigit() else r"\d+"
+        return any(q["block"].startswith(p["block"]) and re.fullmatch(suffix, q["block"][len(p["block"]):])
+                   for q in parts)
+    disks = {p["name"] for p in parts if is_disk(p)}
     todo = []
     for p in parts:
         skip = None
-        if a.only and p["name"] not in a.only:
+        if p["name"] in disks:
+            skip = "whole disk (its partitions are saved one by one; partition table in gpt-%s.bin)" % p["name"]
+        elif a.only and p["name"] not in a.only:
             skip = "not selected"
         elif base(p["name"]) in NEVER and not a.include_userdata:
             skip = "user data (use --include-userdata)"
@@ -254,7 +269,7 @@ def cmd_backup(a):
         o = old.get(p["name"])
         img = os.path.join(folder, p["name"] + ".img")
         if skip:
-            entry = o if (o and o.get("sha256")) else dict(p, status="skipped: " + skip)
+            entry = o if (o and o.get("sha256") and p["name"] not in disks) else dict(p, status="skipped: " + skip)
         elif (o and o.get("sha256") and o["size"] == p["size"] and o["block"] == p["block"]
               and os.path.exists(img) and os.path.getsize(img) == p["size"]):
             entry = o
@@ -270,6 +285,10 @@ def cmd_backup(a):
     with open(os.path.join(folder, "partition-table.txt"), "w", encoding="utf-8", newline="\n") as f:
         for p in parts:
             f.write("%s %s %d\n" % (p["name"], p["block"], p["size"]))
+    for p in parts:     # partition tables (GPT), for reference: not restored by this tool
+        if p["name"] in disks:
+            with open(os.path.join(folder, "gpt-%s.bin" % p["name"]), "wb") as f:
+                f.write(ph.head(p["block"], 24576))
     save(folder, man)
 
     failed, changing = [], []
