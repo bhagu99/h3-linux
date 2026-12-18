@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: inference-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   inference:
     name: inference (${{ matrix.device }}, ${{ matrix.backend }})
@@ -25,7 +29,9 @@ jobs:
       fail-fast: false
       matrix:
         # Binaries are compiled for each device's CPU type (buildroot.config).
-        device: [oneplus-guacamole, oneplus-fajita]
+        # OnePlus 7 Pro (oneplus-guacamole) is switched off to keep builds short:
+        # nobody can test it now. Add it back to this list to build it again.
+        device: [oneplus-fajita]
         backend: [cpu, vulkan]
         include:
           - backend: cpu

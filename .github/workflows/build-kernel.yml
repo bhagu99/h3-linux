@@ -1,22 +1,8 @@
 name: build-kernel
 
 on:
-  push:
-    paths:
-      - versions.lock
-      - device/**
-      - scripts/build-kernel.sh
-      - scripts/check-kconfig.sh
-      - scripts/lib.sh
-      - .github/workflows/build-kernel.yml
-  pull_request:
-    paths:
-      - versions.lock
-      - device/**
-      - scripts/build-kernel.sh
-      - scripts/check-kconfig.sh
-      - scripts/lib.sh
-      - .github/workflows/build-kernel.yml
+  # No push trigger: build-os calls this workflow on every push. Run it by
+  # hand to build another phase or the OnePlus 7 Pro.
   workflow_dispatch:
     inputs:
       phase:
@@ -27,8 +13,8 @@ on:
       device:
         description: "Device (device/<device>/), or all"
         type: choice
-        options: ["all", "oneplus-guacamole", "oneplus-fajita"]
-        default: "all"
+        options: ["oneplus-fajita", "oneplus-guacamole", "all"]
+        default: "oneplus-fajita"
   workflow_call:
     inputs:
       phase:

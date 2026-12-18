@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch replaces the run still in progress.
+# (Called from release.yml the group name is the caller's, so no clash.)
+concurrency:
+  group: os-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-24.04
@@ -43,6 +49,7 @@ jobs:
     uses: ./.github/workflows/build-kernel.yml
     with:
       phase: "1"
+      device: oneplus-fajita
 
   rootfs:
     name: rootfs (${{ matrix.device }})
@@ -52,7 +59,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [oneplus-guacamole, oneplus-fajita]
+        # OnePlus 7 Pro (oneplus-guacamole) is switched off to keep builds short:
+        # nobody can test it now. Add it back to this list to build it again.
+        device: [oneplus-fajita]
     env:
       H3_PHASE: "1"
       H3_DEVICE: ${{ matrix.device }}

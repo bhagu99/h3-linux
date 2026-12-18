@@ -1,5 +1,12 @@
 #!/bin/sh
 # Early setup: runtime dirs, configfs, boot timing.
+hide_cursor() {
+	[ -c /dev/tty0 ] && printf '\033[?25l' > /dev/tty0 2>/dev/null
+	[ -w /sys/class/graphics/fbcon/cursor_blink ] && \
+		echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null
+	return 0
+}
+
 case "$1" in
 start)
 	mkdir -p /run/h3
@@ -13,6 +20,13 @@ start)
 	# coldplug modaliases by itself).
 	find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | \
 		xargs -r modprobe -qab 2>/dev/null
+	# Hide the console cursor. On the OnePlus 6T every blink makes fbcon
+	# wait one second for a vblank that the idle command-mode panel never
+	# sends: a kernel warning with a call trace every 1.3 s and a load
+	# average of 1 (measured). The display driver can register after this
+	# script, so repeat once it has had time to.
+	hide_cursor
+	( sleep 20; hide_cursor ) &
 	;;
 stop) ;;
 esac

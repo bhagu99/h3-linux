@@ -54,7 +54,7 @@ docs/                      FEASIBILITY, PHASES, INSTALL (+ recovery), MEMORY
 
 ## Building
 
-On GitHub, the `build-os` workflow builds every device and produces one `h3-os-<device>-phase1` artifact each: `boot.img`, `initramfs.img`, `rootfs.img`, the kernel, the DTB, manifests and `SHA256SUMS`. `build-inference` produces `h3-inference.tar.gz` per device. `release` publishes a pre-release with every file prefixed by its device. No GPU is needed.
+On GitHub, the `build-os` workflow builds the OnePlus 6T (the OnePlus 7 Pro is switched off in the workflow's device list until someone can test it) and produces an `h3-os-<device>-phase1` artifact: `boot.img`, `initramfs.img`, `rootfs.img`, the kernel, the DTB, manifests and `SHA256SUMS`. `build-inference` produces `h3-inference.tar.gz` per device. `release` publishes a pre-release with every file prefixed by its device. No GPU is needed.
 
 Locally (Ubuntu 24.04 or similar, x86_64 or arm64), choose the device with `H3_DEVICE` (default `oneplus-guacamole`):
 
