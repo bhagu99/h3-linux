@@ -10,10 +10,10 @@ Status key: **built** = the code exists and CI builds it · **unverified** = not
 | Phase | Status |
 |---|---|
 | 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI images; latest report `20261219-094922`, CI run 50430263391). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
-| 2 Hardware init | 6T: touch (P2.4), Wi-Fi scan (P2.3), storage with automatic mount (P2.2) and swap on storage (P2.5) **met**; battery readings match Android at one point, recharging not seen. 7 Pro: battery monitoring patch written (unverified). |
-| 3 GPU | 6T: GPU starts (P3.1) and Vulkan lists Turnip (P3.2): **met**. Vulkan compute correctness (P3.3): **not met**; ggml refuses the Adreno 630 on stock Mesa, and with the missing feature forced on it gives wrong results and hangs the GPU, on Mesa 26.0.1 and on 26.3.2. P3.4: limits recorded, no GPU throughput figure. Inference is CPU-only on the 6T until this changes. 7 Pro: DTS patch (unverified); the same Mesa limit applies to its Adreno 640. |
+| 2 Hardware init | 6T: touch (P2.4), Wi-Fi scan (P2.3), storage with automatic mount (P2.2) and swap on storage (P2.5) **met**; battery readings match Android at one point, recharging seen (81% to 100% on a PC USB port, 2026-12-19). 7 Pro: battery monitoring patch written (unverified). |
+| 3 GPU | 6T: GPU starts (P3.1) and Vulkan lists Turnip (P3.2): **met**. Vulkan compute correctness (P3.3): **not met on the stock driver** (ggml refuses the Adreno 630); **nearly met on the experimental branch `exp-a630-16bit`** (Mesa 26.3.2 with an H3 driver patch, kernel with a longer GPU watchdog): 14,233 cases pass, 0 fail, then the GPU locks up in the largest attention cases. P3.4: GPU and CPU matmul throughput measured on that branch. Nothing of the experiment is in `main`. 7 Pro: DTS patch (unverified), GPU untested. |
 | 4 Small LLM on CPU | 6T: **met on CPU** with one stated limit (2026-12-19). Greedy output is byte-identical to the x86-64 desktop reference; seeded sampling is repeatable on the phone but differs from the desktop. Speed measured. Vulkan part not applicable (P3.3 not met). |
-| 5 Image generation | 6T: **met on CPU** (2026-12-19). A 512×512, 20-step image took 2 h under the thermal guard and matches the desktop image (structure 0.9999, PSNR 43.9 dB). |
+| 5 Image generation | 6T: **met on CPU** (2026-12-19). A 512×512, 20-step image took 2 h under the thermal guard and matches the desktop image (structure 0.9999, PSNR 43.9 dB). On the experimental GPU branch the same image took 45 min (sampling on the GPU, decode on the CPU) and matches less closely (structure 0.987, PSNR 27.5 dB). |
 | 6 H3 validation | not started |
 | 7 Memory optimization | wrappers written (`h3-generate`, `h3-swap`, `h3-guard`); not measured |
 | 8 First video | not started |
@@ -105,9 +105,37 @@ P3.3, experiment with the feature forced on (2026-12-19): **failed.** Branch `ex
 
 P3.3, same experiment on the newest Mesa release (2026-12-19): **failed the same way.** The branch was moved to Mesa 26.3.2 (version and hashes as in Buildroot master) with the same one-line change; CI run 50429780996. `vulkaninfo` reports `Mesa 26.3.2`, Vulkan 1.3.363 and `storageBuffer16BitAccess = true`. `test-backend-ops` printed 2,644 cases OK, 1,457 FAIL and 983 "not supported", then ended with `vk::DeviceLostError` and the same kernel GPU hang check. Mesa's development branch still leaves `storage_16bit` off for the Adreno 630, and the newest ggml still requires it, so neither a driver update nor a library update fixes this today. That image's ramdisk, 35,867,126 bytes, booted, and is now the largest size known to boot on the 6T.
 
-P3.4: no GPU matmul throughput was measured, since no correct GPU result exists to time. The `vulkaninfo` limits above stand.
+P3.3, manual driver fix (2026-12-19): **not met, close.** Branch `exp-a630-16bit` (not merged) now carries a real driver patch instead of the one-line switch: `buildroot/experiments/a630-16bit/mesa3d/0001-…patch` against Mesa 26.3.2, and a kernel patch `device/oneplus-fajita/patches/0003-…hangcheck-period.patch`. What the driver patch does on the Adreno 630 only: each storage buffer gets three views, 32-bit first (used exactly as on stock Mesa), then a 16-bit and an 8-bit one; 16-bit and 8-bit loads and stores are single-component typed accesses to their own view; the view is chosen in the last compiler stage. Findings on the way, each from a probe of 228 simple cases (`-o ABS,NEG,ADD,MUL`):
 
-Consequence for later phases on the 6T: inference runs on the CPU. Ways this could change, none tried: a newer Mesa, a ggml change that drops the 16-bit storage requirement, or a different Vulkan compute path.
+| Driver variant | Probe OK / FAIL | Full test |
+|---|---|---|
+| 16-bit storage only switched on | 20 / 208 | 2,644 OK, 1,457 FAIL, GPU reset |
+| + separate 16-bit view | 114 / 114 (all f32 pass) | 3,890 OK, 700 FAIL, GPU reset |
+| + typed, scalar 16-bit access | 215 / 13 (all f16 pass) | 4,217 OK, 373 FAIL, GPU reset |
+| + view chosen in the last compiler stage | 215 / 13 | not run |
+| + separate 8-bit view (CI run 50452723448) | 226 / 0 | 14,209 OK, 0 FAIL, GPU reset |
+| same, GPU watchdog 120 s (CI run 50461323517) | not rerun | 14,233 OK, 0 FAIL, GPU reset |
+
+The last 13 failures were the quantized formats: ggml's shaders read single bytes from buffers without asking for 8-bit storage, and those reads went to the 32-bit view. In both full runs of the last two rows 4,793 cases are reported "not supported" by ggml's Vulkan backend; they are skipped, not passed.
+
+The GPU reset: the msm kernel driver resets the GPU when one job makes no progress for its hangcheck period (500 ms upstream, halved on this GPU). Heavy `CONV_2D` cases ran past that and ended every earlier run; the debugfs setting is not writable under kernel lockdown, so the experiment raises the constant. With 20 s the convolutions pass and the run reaches `FLASH_ATTN_EXT`, where it stops at a case with a 1,024-wide batch (`kv=1024,nb=1024`); neighbouring such cases take 15 to 30 s each. With 120 s it stops in the same group, one case later (after 57 attention cases instead of 33 to 57). Whether that case would finish given more time or is a real GPU lockup is **not known**. The operations that come after `FLASH_ATTN_EXT` in the test have therefore never run on this GPU. Logs: `p33-v4-full.log`, `p33-v5-full.log`, `p33-v4-fa.log`, `p33-v4-fa2.log` on the phone's `/data/h3/reports`.
+
+Two further limits seen with real work on this branch: Mesa refuses one shader of the image decoder ("workgroup barrier … impossible to have enough concurrent waves"), a stock guard for a hardware limit that was left alone; and stable-diffusion.cpp's own start-up probe reports a wrong result for its direct-convolution path on the GPU and turns that path off.
+
+P3.4 (2026-12-19, same branch, `test-backend-ops perf -o MUL_MAT` under `h3-guard`; logs `p34-v4-perf.log`, `p34-cpu-perf.log`): **measured**, not yet written to a benchmark JSON. The GPU run was stopped after 48 results; the CPU was timed for five matching cases, 4 threads.
+
+| MUL_MAT case (weights × f32) | GPU (Adreno 630) | CPU (4 threads) |
+|---|---|---|
+| f16, m=2048 n=512 k=64 | 36.5 GFLOPS | 3.9 GFLOPS |
+| f16, m=4096 n=1 k=14336 | 4.2 GFLOPS | 3.8 GFLOPS |
+| q4_0, same shape | 4.9 GFLOPS | 15.4 GFLOPS |
+| q8_0, same shape | 2.5 GFLOPS | 9.6 GFLOPS |
+| q4_K, same shape | 8.2 GFLOPS | 6.4 GFLOPS |
+
+So the GPU wins clearly on batched 16-bit float work and loses on single-vector products with the simple quantized formats. The f32 × f32 case of that shape is "not supported" on the GPU (its 235 MB matrix is over the 128 MiB storage-buffer range). The `vulkaninfo` limits above stand.
+
+
+Consequence for later phases on the 6T: on `main`, inference runs on the CPU. The experimental branch makes the GPU usable for image sampling (Phase 5 below); merging it is undecided, and it would mean carrying an H3-only Mesa patch and a kernel watchdog change.
 
 CPU instruction set, found on the way (2026-12-19): the 6T's Kryo 385 cores do not have the dot-product instructions (`/proc/cpuinfo` lists `fphp asimdhp asimdrdm atomics lrcpc`, no `asimddp`). The image had been built for GCC's `cortex-a75.cortex-a55`, which turns them on; `llama-completion` died with "Illegal instruction" at the first token. The system is now built for the ARMv8.0 baseline (`BR2_cortex_a72_a53`) and ggml for `armv8.2-a+fp16+rcpc` (`BR2_PACKAGE_H3_GGML_ARM_ARCH` in `device/oneplus-fajita/buildroot.config`). Image from CI run 50397280788: Phase 1 accepted again (report `20261219-042917`, idle RAM 372 MiB, over the T1 target), `/data` mounted at boot, Turnip listed.
 
@@ -159,6 +187,21 @@ P5.2: **met.** `tests/compare-images.py` on the phone's and the desktop's image:
 | Peak resident memory | 1,957,296 kB (1.87 GiB) | 1,963,260 kB (1.87 GiB) |
 
 The phone's time includes the guard's thermal pauses: it paused and resumed the job 1,775 times at the 85 °C pause limit. The time without pauses was not measured. The battery went from 85% at step 3 to 70% at the end, on a PC USB port that could not keep up with the load.
+
+GPU run (2026-12-19, experimental branch `exp-a630-16bit`, CI run 50452723448, Vulkan build of `sd-cli` from run 50397158624, same script with `H3_SD_EXTRA_ARGS="--backend vae=cpu"`): **the image is generated and passes P5.2's mark, less closely than the CPU run.** With everything on the GPU, sampling finished (1,921 s) but the decode stopped on the Mesa shader refusal described under Phase 3, so the decode runs on the CPU.
+
+| | Phone, CPU | Phone, GPU sampling + CPU decode |
+|---|---|---|
+| Total time | 7,200 s (2 h 0 min) | 2,677 s (44 min 37 s) |
+| Sampling, 20 steps | 6,488 s (about 324 s a step) | 1,943 s (about 97 s a step) |
+| VAE decode (CPU in both) | 708 s | 729 s |
+| Peak resident memory | 1,957,296 kB | 1,889,720 kB |
+| Guard thermal pauses | 1,775 | 1,005 |
+| GPU resets | not applicable | 0 |
+| Against the desktop image | PSNR 43.92 dB, structure 0.9999 | PSNR 27.51 dB, structure 0.9869 |
+| Against the phone's CPU image | (itself) | PSNR 27.60 dB, structure 0.9870 |
+
+Sampling is 3.3 times faster and the whole run 2.7 times faster. By eye the GPU image is the same scene (red lighthouse, orange sky, dark headland) with visible differences in detail: the lamp room is drawn differently and the headland's left edge has another shape. The cause of that difference was not investigated; it may be 16-bit arithmetic on the GPU or a remaining driver error. Peak memory is process RSS and does not show GPU allocations separately.
 
 ## Phase 6: MiniMax-H3 validation
 P6.1: each component loads on its own (TE, DiT, VAE) and its peak RSS is recorded. P6.2: TE embeddings match a desktop run (cosine similarity > 0.99). P6.3: one DiT step at 256×256×5 completes, with its time measured.

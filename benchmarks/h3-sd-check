@@ -7,7 +7,8 @@
 #   h3-sd-check run MODEL OUTDIR
 #
 # Environment: H3_SD_BIN (default: sd-cli), H3_SD_THREADS (default 4),
-# H3_SD_STEPS (default 20), H3_SD_SIZE (default 512).
+# H3_SD_STEPS (default 20), H3_SD_SIZE (default 512), H3_SD_EXTRA_ARGS (extra
+# sd-cli options, split on spaces; e.g. "--backend vae=cpu").
 set -eu
 
 PROMPT='a lighthouse on a rocky coast at sunset, oil painting'
@@ -21,14 +22,16 @@ BIN="${H3_SD_BIN:-sd-cli}"
 THREADS="${H3_SD_THREADS:-4}"
 STEPS="${H3_SD_STEPS:-20}"
 SIZE="${H3_SD_SIZE:-512}"
+EXTRA="${H3_SD_EXTRA_ARGS:-}"
 [ -f "$MODEL" ] || die "no model file at $MODEL"
 mkdir -p "$OUT"
 
 start="$(date +%s)"
 # The "cpu" RNG gives the same starting noise on every machine.
+# shellcheck disable=SC2086 # EXTRA is split into words on purpose
 "$BIN" -m "$MODEL" -p "$PROMPT" -s "$SEED" --steps "$STEPS" -W "$SIZE" -H "$SIZE" \
 	--cfg-scale 7.0 --sampling-method euler --rng cpu -t "$THREADS" \
-	-o "$OUT/image.png" > "$OUT/sd.log" 2>&1 &
+	$EXTRA -o "$OUT/image.png" > "$OUT/sd.log" 2>&1 &
 pid=$!
 peak=0
 while kill -0 "$pid" 2>/dev/null; do
@@ -47,6 +50,7 @@ end="$(date +%s)"
 	echo "size=$SIZE"
 	echo "threads=$THREADS"
 	echo "seed=$SEED"
+	echo "extra_args=$EXTRA"
 	echo "machine=$(uname -m)"
 	echo "model_sha256=$(sha256sum "$MODEL" | cut -d' ' -f1)"
 	echo "image_sha256=$(sha256sum "$OUT/image.png" | cut -d' ' -f1)"
