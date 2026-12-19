@@ -1,0 +1,126 @@
+freedreno: EXPERIMENT: 16-bit storage on Adreno 630 with a separate descriptor
+
+H3 Linux experiment, not an upstream change.
+
+Mesa enables storage_16bit from the a650 generation on. There the 16-bit
+descriptor comes first and also serves 32-bit ldib/stib. Simply turning
+that on for the a630 gives wrong results for every 32-bit store that goes
+through the descriptor (measured with ggml test-backend-ops; only the
+operation that stores through buffer device addresses passed).
+
+This adds a second mode, storage_16bit_separate, for the a630: the 32-bit
+descriptor stays first and serves every access wider than 16 bits, exactly
+as without 16-bit storage, and a 16-bit descriptor follows it, used only by
+16-bit loads and stores.
+
+--- a/src/freedreno/common/freedreno_dev_info.h
++++ b/src/freedreno/common/freedreno_dev_info.h
+@@ -118,6 +118,13 @@
+       /* Whether a 16-bit descriptor can be used */
+       bool storage_16bit;
+ 
++      /* H3 Linux experiment for a6xx gen1: 32-bit ldib/stib through a 16-bit
++       * descriptor does not work there. Keep the 32-bit descriptor first, for
++       * every access wider than 16 bits (as without 16-bit storage), and put
++       * the 16-bit descriptor second, used only by 16-bit loads and stores.
++       */
++      bool storage_16bit_separate;
++
+       /* The latest known a630_sqe.fw fails to wait for WFI before
+        * reading the indirect buffer when using CP_DRAW_INDIRECT_MULTI,
+        * so we have to fall back to CP_WAIT_FOR_ME except for a650
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -477,6 +477,8 @@
+         CHIP.A6XX,
+         [a6xx_base, a6xx_gen1, GPUProps(
+             QCTDD04536579 = True,
++            storage_16bit = True,
++            storage_16bit_separate = True,
+         )],
+         num_ccu = 2,
+         tile_align_w = 32,
+--- a/src/freedreno/ir3/ir3_compiler.h
++++ b/src/freedreno/ir3/ir3_compiler.h
+@@ -44,6 +44,8 @@
+ 
+    /* True if 16-bit descriptors are available. */
+    bool storage_16bit;
++   /* True if the 16-bit descriptor is a separate one, after the 32-bit one. */
++   bool storage_16bit_separate;
+    /* True if 8-bit descriptors are available. */
+    bool storage_8bit;
+ 
+--- a/src/freedreno/ir3/ir3_nir.c
++++ b/src/freedreno/ir3/ir3_nir.c
+@@ -1135,7 +1135,9 @@
+     * dwords.
+     */
+    if (compiler->gen >= 6)
+-      OPT(s, ir3_nir_lower_ssbo_size, compiler->options.storage_16bit ? 1 : 2);
++      OPT(s, ir3_nir_lower_ssbo_size,
++          (compiler->options.storage_16bit &&
++           !compiler->options.storage_16bit_separate) ? 1 : 2);
+ 
+    struct ir3_optimize_options optimize_options = {};
+    ir3_optimize_loop(compiler, &optimize_options, s);
+--- a/src/freedreno/vulkan/tu_descriptor_set.cc
++++ b/src/freedreno/vulkan/tu_descriptor_set.cc
+@@ -1177,7 +1177,7 @@
+    uint64_t va = buffer_info->address;
+    uint32_t range = buffer_info->range;
+ 
+-   if (info->props.storage_16bit) {
++   if (info->props.storage_16bit && !info->props.storage_16bit_separate) {
+       fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R16_UINT, tu_swiz(X, Y, Z, W), va, range, 1, ssbo_emulation_mode);
+       dst += FDL6_TEX_CONST_DWORDS;
+    }
+@@ -1190,6 +1190,14 @@
+       dst += FDL6_TEX_CONST_DWORDS;
+    }
+ 
++   /* Separate mode: the 16-bit descriptor follows the 32-bit one. */
++   if (info->props.storage_16bit_separate) {
++      assert(info->props.storage_16bit && !info->props.has_isam_v &&
++             !info->props.storage_8bit);
++      fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R16_UINT, tu_swiz(X, Y, Z, W), va, range, 1, ssbo_emulation_mode);
++      dst += FDL6_TEX_CONST_DWORDS;
++   }
++
+    if (info->props.storage_8bit) {
+       fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R8_UINT, tu_swiz(X, Y, Z, W), va, range, 1, ssbo_emulation_mode);
+       dst += FDL6_TEX_CONST_DWORDS;
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -3040,6 +3040,7 @@
+          .bindless_fb_read_descriptor = -1,
+          .bindless_fb_read_slot = -1,
+          .storage_16bit = physical_device->info->props.storage_16bit,
++         .storage_16bit_separate = physical_device->info->props.storage_16bit_separate,
+          .storage_8bit = physical_device->info->props.storage_8bit,
+          .shared_push_consts = !TU_DEBUG(PUSH_CONSTS_PER_STAGE),
+          .uche_trap_base = physical_device->uche_trap_base,
+--- a/src/freedreno/vulkan/tu_shader.cc
++++ b/src/freedreno/vulkan/tu_shader.cc
+@@ -1814,7 +1814,20 @@
+     *  - 8-bit SSBO loads and stores -- next-index descriptor is dedicated to
+     *    storage accesses of that size.
+     */
+-   if ((dev->physical_device->info->props.storage_16bit &&
++   const bool separate_16bit =
++      dev->physical_device->info->props.storage_16bit_separate;
++
++   /* Separate mode (H3 Linux experiment for a6xx gen1): the next-index
++    * descriptor is the 16-bit one and serves exactly the 16-bit loads and
++    * stores; everything else stays on the 32-bit descriptor.
++    */
++   if ((separate_16bit &&
++        ((intrin->intrinsic == nir_intrinsic_load_ssbo &&
++          intrin->def.bit_size == 16) ||
++         (intrin->intrinsic == nir_intrinsic_store_ssbo &&
++          intrin->src[0].ssa->bit_size == 16))) ||
++       (dev->physical_device->info->props.storage_16bit &&
++        !separate_16bit &&
+         !dev->physical_device->info->props.has_isam_v &&
+         intrin->intrinsic == nir_intrinsic_load_ssbo &&
+         (nir_intrinsic_access(intrin) & ACCESS_CAN_REORDER) &&
