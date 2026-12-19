@@ -3,7 +3,8 @@ EXPERIMENT (H3 Linux, not for upstream): lengthen the msm GPU hangcheck period.
 A single long compute dispatch (ggml Vulkan CONV_2D) runs past the
 500 ms period (halved where progress detection exists) and is reset as
 a hang. 20 s was still too short for ggml attention tests with a
-1024-wide batch, so the period is 120 s. The debugfs knob hangcheck_period_ms is not writable under
+1024-wide batch, and 120 s for the 512-wide heads (one passing case took 178 s), so the
+period is 600 s. The debugfs knob hangcheck_period_ms is not writable under
 kernel lockdown, so the default is raised instead. This only delays
 detection of a real GPU hang; it changes no thermal or power limit.
 
@@ -14,7 +15,7 @@ detection of a real GPU hang; it changes no thermal or power limit.
  #define DRM_MSM_INACTIVE_PERIOD   66 /* in ms (roughly four frames) */
  
 -#define DRM_MSM_HANGCHECK_DEFAULT_PERIOD 500 /* in ms */
-+#define DRM_MSM_HANGCHECK_DEFAULT_PERIOD 120000 /* in ms; H3 experiment, upstream 500 */
++#define DRM_MSM_HANGCHECK_DEFAULT_PERIOD 600000 /* in ms; H3 experiment, upstream 500 */
  #define DRM_MSM_HANGCHECK_PROGRESS_RETRIES 3
  	struct timer_list hangcheck_timer;
  
