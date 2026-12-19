@@ -9,11 +9,11 @@ Status key: **built** = the code exists and CI builds it · **unverified** = not
 
 | Phase | Status |
 |---|---|
-| 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI images; latest report `20261219-042917`, CI run 50397280788, the first image built for a CPU without dot product). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
+| 1 Linux boot | OnePlus 6T: **accepted** (2026-12-19, CI images; latest report `20261219-094922`, CI run 50430263391). OnePlus 7 Pro: built, **unverified**, currently not built by CI |
 | 2 Hardware init | 6T: touch (P2.4), Wi-Fi scan (P2.3), storage with automatic mount (P2.2) and swap on storage (P2.5) **met**; battery readings match Android at one point, recharging not seen. 7 Pro: battery monitoring patch written (unverified). |
-| 3 GPU | 6T: GPU starts (P3.1) and Vulkan lists Turnip (P3.2): **met**. Vulkan compute correctness (P3.3): **not met**; ggml refuses the Adreno 630 on stock Mesa, and with the missing feature forced on it gives wrong results and hangs the GPU. P3.4: limits recorded, no GPU throughput figure. Inference is CPU-only on the 6T until this changes. 7 Pro: DTS patch (unverified); the same Mesa limit applies to its Adreno 640. |
+| 3 GPU | 6T: GPU starts (P3.1) and Vulkan lists Turnip (P3.2): **met**. Vulkan compute correctness (P3.3): **not met**; ggml refuses the Adreno 630 on stock Mesa, and with the missing feature forced on it gives wrong results and hangs the GPU, on Mesa 26.0.1 and on 26.3.2. P3.4: limits recorded, no GPU throughput figure. Inference is CPU-only on the 6T until this changes. 7 Pro: DTS patch (unverified); the same Mesa limit applies to its Adreno 640. |
 | 4 Small LLM on CPU | 6T: **met on CPU** with one stated limit (2026-12-19). Greedy output is byte-identical to the x86-64 desktop reference; seeded sampling is repeatable on the phone but differs from the desktop. Speed measured. Vulkan part not applicable (P3.3 not met). |
-| 5 Image generation | not started |
+| 5 Image generation | 6T: **met on CPU** (2026-12-19). A 512×512, 20-step image took 2 h under the thermal guard and matches the desktop image (structure 0.9999, PSNR 43.9 dB). |
 | 6 H3 validation | not started |
 | 7 Memory optimization | wrappers written (`h3-generate`, `h3-swap`, `h3-guard`); not measured |
 | 8 First video | not started |
@@ -103,6 +103,8 @@ P3.3 (2026-12-19): **not met on the stock driver.** ggml's `test-backend-ops` (b
 
 P3.3, experiment with the feature forced on (2026-12-19): **failed.** Branch `exp-a630-16bit` carries a one-line Mesa patch (`buildroot/experiments/a630-16bit`) that sets `storage_16bit` for the Adreno 630; CI run 50397274476 built the image. On it `vulkaninfo` reports `storageBuffer16BitAccess = true` and `test-backend-ops test -b Vulkan0` starts. Before it stopped it had printed 2,718 cases OK, 1,872 FAIL and 1,276 "not supported". The failures are 997 results outside tolerance, 780 NaN, 92 infinities and 3 buffer-overrun sentinels, across many operations (CONV_2D, SET_ROWS, GET_ROWS, CONT, MUL, POOL_1D, POOL_2D, ADD, the activation functions), for 32-bit float cases as well as 16-bit ones. It ended with `vk::DeviceLostError`; the kernel logged a GPU hang check and recovery naming the test. The patch is not merged and must not be used for real work. Whether the 32-bit failures come from the patch or would also occur without it cannot be told apart here, because ggml will not start without the feature.
 
+P3.3, same experiment on the newest Mesa release (2026-12-19): **failed the same way.** The branch was moved to Mesa 26.3.2 (version and hashes as in Buildroot master) with the same one-line change; CI run 50429780996. `vulkaninfo` reports `Mesa 26.3.2`, Vulkan 1.3.363 and `storageBuffer16BitAccess = true`. `test-backend-ops` printed 2,644 cases OK, 1,457 FAIL and 983 "not supported", then ended with `vk::DeviceLostError` and the same kernel GPU hang check. Mesa's development branch still leaves `storage_16bit` off for the Adreno 630, and the newest ggml still requires it, so neither a driver update nor a library update fixes this today. That image's ramdisk, 35,867,126 bytes, booted, and is now the largest size known to boot on the 6T.
+
 P3.4: no GPU matmul throughput was measured, since no correct GPU result exists to time. The `vulkaninfo` limits above stand.
 
 Consequence for later phases on the 6T: inference runs on the CPU. Ways this could change, none tried: a newer Mesa, a ggml change that drops the 16-bit storage requirement, or a different Vulkan compute path.
@@ -140,6 +142,23 @@ The `llama-bench` figures include the guard's thermal pauses: it paused and resu
 
 ## Phase 5: Image generation
 P5.1: `sd-cli` generates a 512×512 image with a small SD model on the device. P5.2: the output looks the same as a desktop run with the same seed, by perceptual comparison. Time and peak RSS recorded.
+
+### Measured on a OnePlus 6T (2026-12-19)
+
+Setup: `sd-cli` from the pinned stable-diffusion.cpp (CI run 50397158624, CPU build), model Stable Diffusion 1.5 pruned EMA-only in 4-bit GGUF (1.57 GB, CreativeML Open RAIL-M, checksum pinned in `versions.lock`) on `/data`, 4 threads, under `h3-guard`. The check is `benchmarks/h3-sd-check`: one prompt, seed 42, 20 Euler steps, guidance 7.0, 512×512, `--rng cpu`. The desktop reference is the same script on x86-64 in GitHub Actions (`sd-reference.yml`, run 50430223393, Intel Xeon 6975P-C).
+
+P5.1: **met.** The phone wrote a 512×512 PNG showing the prompt's subject (a red lighthouse on a coast at sunset).
+
+P5.2: **met.** `tests/compare-images.py` on the phone's and the desktop's image: not byte-identical, PSNR 43.92 dB, structure 0.9999 (correlation of 32×32 grey thumbnails; the pass mark is 0.9). By eye the two cannot be told apart.
+
+| | Phone (CPU, guarded) | Desktop reference |
+|---|---|---|
+| Total time | 7,200 s (2 h 0 min) | 410 s |
+| Sampling, 20 steps | 6,488 s (about 324 s a step) | not separated |
+| VAE decode | 708 s | not separated |
+| Peak resident memory | 1,957,296 kB (1.87 GiB) | 1,963,260 kB (1.87 GiB) |
+
+The phone's time includes the guard's thermal pauses: it paused and resumed the job 1,775 times at the 85 °C pause limit. The time without pauses was not measured. The battery went from 85% at step 3 to 70% at the end, on a PC USB port that could not keep up with the load.
 
 ## Phase 6: MiniMax-H3 validation
 P6.1: each component loads on its own (TE, DiT, VAE) and its peak RSS is recorded. P6.2: TE embeddings match a desktop run (cosine similarity > 0.99). P6.3: one DiT step at 256×256×5 completes, with its time measured.
