@@ -9,3 +9,5 @@
 # display, the fuel gauge and the charger.
 1 0001-pmos-libbpf-fix-uaf-in-strset-add-str.patch
 1 0002-pmos-arm64-ftrace-enable-dynamic-ftrace.patch
+# EXPERIMENT (branch exp-a630-16bit only): see the patch header.
+1 0003-EXPERIMENT-drm-msm-longer-gpu-hangcheck-period.patch
