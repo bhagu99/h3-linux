@@ -1,0 +1,65 @@
+name: sd-reference
+
+# Desktop reference for the Phase 5 check (docs/PHASES.md, P5.2): builds the
+# pinned stable-diffusion.cpp for x86-64, fetches the pinned test model and
+# runs benchmarks/h3-sd-check on the CPU. The phone's image is compared with
+# the one this uploads (tests/compare-images.py).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - benchmarks/h3-sd-check
+      - .github/workflows/sd-reference.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sd-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake git wget
+
+      - name: Build stable-diffusion.cpp at the pinned commit
+        run: |
+          . ./versions.lock
+          git init -q sdcpp
+          git -C sdcpp fetch -q --depth 1 "$SDCPP_GIT" "$SDCPP_COMMIT"
+          git -C sdcpp checkout -q FETCH_HEAD
+          git -C sdcpp submodule update -q --init --recursive --depth 1
+          cmake -S sdcpp -B sdcpp/build -DCMAKE_BUILD_TYPE=Release \
+            -DSD_BUILD_EXAMPLES=ON -DSD_OPENSSL=OFF -DSD_BUILD_PCH=OFF \
+            -DSD_SERVER_BUILD_FRONTEND=OFF -DSD_VULKAN=OFF -DGGML_OPENMP=OFF
+          cmake --build sdcpp/build -j"$(nproc)" --target sd-cli
+
+      - name: Fetch the pinned test model
+        run: |
+          . ./versions.lock
+          mkdir -p model
+          wget -q -O model/test.gguf "$SD_TEST_MODEL_URL"
+          [ "$(stat -c %s model/test.gguf)" = "$SD_TEST_MODEL_SIZE" ]
+          echo "$SD_TEST_MODEL_SHA256  model/test.gguf" | sha256sum -c -
+
+      - name: Run the check
+        run: |
+          bin="$(find sdcpp/build -type f -name sd-cli -perm -u+x | head -n1)"
+          H3_SD_BIN="$bin" sh benchmarks/h3-sd-check run model/test.gguf out/sd-reference
+          grep -m1 'model name' /proc/cpuinfo | tee out/sd-reference/cpu.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sd-reference
+          path: out/sd-reference
+          retention-days: 30

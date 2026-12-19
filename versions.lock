@@ -45,6 +45,12 @@ LLM_TEST_MODEL_URL="https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/50968
 LLM_TEST_MODEL_SIZE="396705472"
 LLM_TEST_MODEL_SHA256="ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
 
+# Phase 5 test model: Stable Diffusion 1.5 (pruned, EMA only), 4-bit (Q4_0),
+# CreativeML Open RAIL-M licence. Not part of the OS image.
+SD_TEST_MODEL_URL="https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF/resolve/031b5f5df991f511b3f5fa8fed6d99048ababb69/stable-diffusion-v1-5-pruned-emaonly-Q4_0.gguf"
+SD_TEST_MODEL_SIZE="1566768416"
+SD_TEST_MODEL_SHA256="b8944e9fe0b69b36ae1b5bb0185b3a7b8ef14347fe0fa9af6c64c4829022261f"
+
 # --- Modem helpers for Wi-Fi (Phase 2) ------------------------------------
 # Also pinned in buildroot/package/{qrtr,rmtfs,tqftpserv}/*.mk. Resolved
 # against github.com/linux-msm on 2026-12-19.

@@ -20,7 +20,7 @@ O="$H3_BUILD/buildroot/output"
 STAGE="$H3_BUILD/inference-pkg"
 rm -rf "$STAGE"
 mkdir -p "$STAGE/usr/bin" "$STAGE/usr/share/h3/licenses"
-for b in sd-cli sd-server llama-completion llama-bench h3-guard h3-generate h3-llm-check; do
+for b in sd-cli sd-server llama-completion llama-bench h3-guard h3-generate h3-llm-check h3-sd-check; do
 	[ -x "$O/target/usr/bin/$b" ] || die "$b missing from the target rootfs"
 	cp "$O/target/usr/bin/$b" "$STAGE/usr/bin/"
 done

@@ -1,0 +1,54 @@
+#!/bin/sh
+# Phase 5 check: generate one image with fixed settings and record the time,
+# peak memory and checksum. The same script runs on the phone and on the
+# desktop reference; the two images are then compared by eye and with
+# tests/compare-images.py.
+#
+#   h3-sd-check run MODEL OUTDIR
+#
+# Environment: H3_SD_BIN (default: sd-cli), H3_SD_THREADS (default 4),
+# H3_SD_STEPS (default 20), H3_SD_SIZE (default 512).
+set -eu
+
+PROMPT='a lighthouse on a rocky coast at sunset, oil painting'
+SEED=42
+
+die() { echo "h3-sd-check: $*" >&2; exit 1; }
+
+[ "${1:-}" = run ] && [ $# -eq 3 ] || die "usage: h3-sd-check run MODEL OUTDIR"
+MODEL="$2"; OUT="$3"
+BIN="${H3_SD_BIN:-sd-cli}"
+THREADS="${H3_SD_THREADS:-4}"
+STEPS="${H3_SD_STEPS:-20}"
+SIZE="${H3_SD_SIZE:-512}"
+[ -f "$MODEL" ] || die "no model file at $MODEL"
+mkdir -p "$OUT"
+
+start="$(date +%s)"
+# The "cpu" RNG gives the same starting noise on every machine.
+"$BIN" -m "$MODEL" -p "$PROMPT" -s "$SEED" --steps "$STEPS" -W "$SIZE" -H "$SIZE" \
+	--cfg-scale 7.0 --sampling-method euler --rng cpu -t "$THREADS" \
+	-o "$OUT/image.png" > "$OUT/sd.log" 2>&1 &
+pid=$!
+peak=0
+while kill -0 "$pid" 2>/dev/null; do
+	rss="$(awk '/^VmHWM:/ { print $2 }' "/proc/$pid/status" 2>/dev/null || true)"
+	[ -n "$rss" ] && [ "$rss" -gt "$peak" ] && peak="$rss"
+	sleep 2
+done
+wait "$pid" || die "generation failed, see $OUT/sd.log"
+end="$(date +%s)"
+[ -s "$OUT/image.png" ] || die "no image written"
+
+{
+	echo "seconds=$((end - start))"
+	echo "peak_rss_kb=$peak"
+	echo "steps=$STEPS"
+	echo "size=$SIZE"
+	echo "threads=$THREADS"
+	echo "seed=$SEED"
+	echo "machine=$(uname -m)"
+	echo "model_sha256=$(sha256sum "$MODEL" | cut -d' ' -f1)"
+	echo "image_sha256=$(sha256sum "$OUT/image.png" | cut -d' ' -f1)"
+} > "$OUT/run.txt"
+cat "$OUT/run.txt"
