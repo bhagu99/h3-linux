@@ -18,6 +18,10 @@ This adds a second mode, storage_16bit_separate, for the a630:
 - The descriptor is chosen in ir3_nir_lower_variant(), after
   nir_lower_mem_access_bit_sizes, which can still split wider accesses
   into 16-bit ones.
+- 8-bit loads and stores get a third descriptor, an R8_UINT view, the
+  way storage_8bit does on a7xx. ggml reads single bytes of quantized
+  blocks without asking for 8-bit storage; without this they were typed
+  8-bit accesses to the 32-bit view (13 quantized cases failed).
 
 --- a/src/freedreno/common/freedreno_dev_info.h
 +++ b/src/freedreno/common/freedreno_dev_info.h
@@ -89,6 +93,19 @@ This adds a second mode, storage_16bit_separate, for the a630:
     /* True if 8-bit descriptors are available. */
     bool storage_8bit;
  
+--- a/src/freedreno/ir3/ir3_compiler_nir.c
++++ b/src/freedreno/ir3/ir3_compiler_nir.c
+@@ -2027,7 +2027,9 @@
+     */
+    if (!(nir_intrinsic_access(intr) & ACCESS_CAN_REORDER) ||
+        (intr->def.num_components > 1 && !ctx->compiler->info->props.has_isam_v) ||
+-       (ctx->compiler->options.storage_8bit && intr->def.bit_size == 8) ||
++       ((ctx->compiler->options.storage_8bit ||
++         ctx->compiler->options.storage_16bit_separate) &&
++        intr->def.bit_size == 8) ||
+        !ctx->compiler->has_isam_ssbo) {
+       ctx->funcs->emit_intrinsic_load_ssbo(ctx, intr, dst);
+       return;
 --- a/src/freedreno/ir3/ir3_nir.c
 +++ b/src/freedreno/ir3/ir3_nir.c
 @@ -161,6 +161,15 @@
@@ -139,13 +156,13 @@ This adds a second mode, storage_16bit_separate, for the a630:
  
     struct ir3_optimize_options optimize_options = {};
     ir3_optimize_loop(compiler, &optimize_options, s);
-@@ -1191,6 +1216,55 @@
+@@ -1191,6 +1216,65 @@
                                       nir_metadata_control_flow, NULL);
  }
  
 +/* H3 Linux experiment for a6xx gen1 (storage_16bit_separate): move every
-+ * 16-bit SSBO load and store to the next-index descriptor, which turnip sets
-+ * up as the R16_UINT view of the same buffer. Runs after the last pass that
++ * 16-bit and 8-bit SSBO load and store to its own descriptor, which turnip
++ * sets up as the R16_UINT and R8_UINT views of the same buffer. Runs after the last pass that
 + * can change the bit size of an SSBO access.
 + */
 +static bool
@@ -153,17 +170,26 @@ This adds a second mode, storage_16bit_separate, for the a630:
 +                                          nir_intrinsic_instr *intrin,
 +                                          UNUSED void *data)
 +{
-+   unsigned buffer_src;
++   unsigned buffer_src, bit_size;
 +
-+   if (intrin->intrinsic == nir_intrinsic_load_ssbo &&
-+       intrin->def.bit_size == 16) {
++   if (intrin->intrinsic == nir_intrinsic_load_ssbo) {
 +      buffer_src = 0;
-+   } else if (intrin->intrinsic == nir_intrinsic_store_ssbo &&
-+              intrin->src[0].ssa->bit_size == 16) {
++      bit_size = intrin->def.bit_size;
++   } else if (intrin->intrinsic == nir_intrinsic_store_ssbo) {
 +      buffer_src = 1;
++      bit_size = intrin->src[0].ssa->bit_size;
 +   } else {
 +      return false;
 +   }
++
++   /* Descriptor order: R32_UINT, R16_UINT, R8_UINT. */
++   unsigned descriptor_add;
++   if (bit_size == 16)
++      descriptor_add = 1;
++   else if (bit_size == 8)
++      descriptor_add = 2;
++   else
++      return false;
 +
 +   nir_def *buffer = intrin->src[buffer_src].ssa;
 +   if (!nir_def_is_intrinsic(buffer))
@@ -174,7 +200,8 @@ This adds a second mode, storage_16bit_separate, for the a630:
 +      return false;
 +
 +   b->cursor = nir_before_instr(&intrin->instr);
-+   nir_def *descriptor_idx = nir_iadd_imm(b, bindless->src[0].ssa, 1);
++   nir_def *descriptor_idx =
++      nir_iadd_imm(b, bindless->src[0].ssa, descriptor_add);
 +   nir_def *new_buffer =
 +      nir_bindless_resource_ir3(b, 32, descriptor_idx,
 +                                .desc_set = nir_intrinsic_desc_set(bindless),
@@ -195,7 +222,7 @@ This adds a second mode, storage_16bit_separate, for the a630:
  nir_mem_access_size_align
  ir3_mem_access_size_align(nir_intrinsic_op intrin, uint8_t bytes,
                   uint8_t bit_size, uint32_t align,
-@@ -1670,6 +1744,15 @@
+@@ -1670,6 +1754,15 @@
     if (so->compiler->gen >= 6)
        progress |= OPT(s, nir_lower_ubo_vec4);
  
@@ -211,9 +238,39 @@ This adds a second mode, storage_16bit_separate, for the a630:
     progress |= OPT(s, ir3_nir_lower_io_offsets, so->compiler);
  
     if (!so->binning_pass) {
+--- a/src/freedreno/vulkan/tu_common.h
++++ b/src/freedreno/vulkan/tu_common.h
+@@ -89,7 +89,7 @@
+ #define MAX_DYNAMIC_UNIFORM_BUFFERS 16
+ #define MAX_DYNAMIC_STORAGE_BUFFERS 8
+ #define MAX_DYNAMIC_BUFFERS_SIZE                                             \
+-   (MAX_DYNAMIC_UNIFORM_BUFFERS + 2 * MAX_DYNAMIC_STORAGE_BUFFERS) *         \
++   (MAX_DYNAMIC_UNIFORM_BUFFERS + 3 * MAX_DYNAMIC_STORAGE_BUFFERS) *         \
+    FDL6_TEX_CONST_DWORDS
+ 
+ #define TU_MAX_VIS_STREAMS 4
 --- a/src/freedreno/vulkan/tu_descriptor_set.cc
 +++ b/src/freedreno/vulkan/tu_descriptor_set.cc
-@@ -1177,7 +1177,7 @@
+@@ -98,7 +98,8 @@
+       return FDL6_TEX_CONST_DWORDS * 4 * (1 +
+          COND(dev->physical_device->info->props.storage_16bit &&
+               !dev->physical_device->info->props.has_isam_v, 1) +
+-         COND(dev->physical_device->info->props.storage_8bit, 1));
++         COND(dev->physical_device->info->props.storage_8bit ||
++              dev->physical_device->info->props.storage_16bit_separate, 1));
+    case VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK:
+       return binding->descriptorCount;
+    case VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR:
+@@ -1164,7 +1165,7 @@
+ 
+    unsigned num_descriptors = 1 +
+       COND(info->props.storage_16bit && !info->props.has_isam_v, 1) +
+-      COND(info->props.storage_8bit, 1);
++      COND(info->props.storage_8bit || info->props.storage_16bit_separate, 1);
+    memset(dst, 0, num_descriptors * FDL6_TEX_CONST_DWORDS * sizeof(uint32_t));
+ 
+    if (!buffer_info || buffer_info->address == 0)
+@@ -1177,7 +1178,7 @@
     uint64_t va = buffer_info->address;
     uint32_t range = buffer_info->range;
  
@@ -222,10 +279,11 @@ This adds a second mode, storage_16bit_separate, for the a630:
        fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R16_UINT, tu_swiz(X, Y, Z, W), va, range, 1, ssbo_emulation_mode);
        dst += FDL6_TEX_CONST_DWORDS;
     }
-@@ -1190,6 +1190,14 @@
+@@ -1190,7 +1191,15 @@
        dst += FDL6_TEX_CONST_DWORDS;
     }
  
+-   if (info->props.storage_8bit) {
 +   /* Separate mode: the 16-bit descriptor follows the 32-bit one. */
 +   if (info->props.storage_16bit_separate) {
 +      assert(info->props.storage_16bit && !info->props.has_isam_v &&
@@ -234,12 +292,23 @@ This adds a second mode, storage_16bit_separate, for the a630:
 +      dst += FDL6_TEX_CONST_DWORDS;
 +   }
 +
-    if (info->props.storage_8bit) {
++   if (info->props.storage_8bit || info->props.storage_16bit_separate) {
        fdl6_buffer_view_init<CHIP>(dst, PIPE_FORMAT_R8_UINT, tu_swiz(X, Y, Z, W), va, range, 1, ssbo_emulation_mode);
        dst += FDL6_TEX_CONST_DWORDS;
+    }
 --- a/src/freedreno/vulkan/tu_device.cc
 +++ b/src/freedreno/vulkan/tu_device.cc
-@@ -3040,6 +3040,7 @@
+@@ -1497,7 +1497,8 @@
+    props->robustUniformBufferDescriptorSize = FDL6_TEX_CONST_DWORDS * 4;
+    props->storageBufferDescriptorSize = FDL6_TEX_CONST_DWORDS * 4 * (1 +
+       COND(pdevice->info->props.storage_16bit && !pdevice->info->props.has_isam_v, 1) +
+-      COND(pdevice->info->props.storage_8bit, 1));
++      COND(pdevice->info->props.storage_8bit ||
++           pdevice->info->props.storage_16bit_separate, 1));
+    props->robustStorageBufferDescriptorSize =
+       props->storageBufferDescriptorSize;
+    props->accelerationStructureDescriptorSize = 4 * FDL6_TEX_CONST_DWORDS;
+@@ -3040,6 +3041,7 @@
           .bindless_fb_read_descriptor = -1,
           .bindless_fb_read_slot = -1,
           .storage_16bit = physical_device->info->props.storage_16bit,
