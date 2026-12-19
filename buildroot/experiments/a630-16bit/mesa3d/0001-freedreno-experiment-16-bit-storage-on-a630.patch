@@ -8,12 +8,11 @@ the results are right. Used only with the gpu-a630-16bit fragment.
 
 --- a/src/freedreno/common/freedreno_devices.py
 +++ b/src/freedreno/common/freedreno_devices.py
-@@ -598,7 +598,7 @@
-         GPUId(630),
-     ], A6xxGPUInfo(
+@@ -477,6 +477,7 @@
          CHIP.A6XX,
--        [a6xx_base, a6xx_gen1],
-+        [a6xx_base, a6xx_gen1, GPUProps(storage_16bit = True)],
+         [a6xx_base, a6xx_gen1, GPUProps(
+             QCTDD04536579 = True,
++            storage_16bit = True,
+         )],
          num_ccu = 2,
          tile_align_w = 32,
-         tile_align_h = 16,
