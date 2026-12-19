@@ -1,0 +1,24 @@
+#!/bin/sh
+# Starts what the owner installed on /data: every executable file in
+# /data/h3/autostart.d is run once at boot, in the background, as root.
+# Nothing in the boot image puts files there; the folder does not exist on a
+# fresh /data, and then this script does nothing. Output of each program goes
+# to /run/h3/autostart-NAME.log (tmpfs, readable over the USB report port).
+DIR=/data/h3/autostart.d
+case "$1" in
+start)
+	[ -d "$DIR" ] || exit 0
+	mkdir -p /run/h3
+	for f in "$DIR"/*; do
+		[ -f "$f" ] && [ -x "$f" ] || continue
+		name="$(basename "$f")"
+		echo "autostart: $name"
+		nohup "$f" > "/run/h3/autostart-$name.log" 2>&1 &
+	done
+	;;
+stop)
+	# Programs started here end with the system; /data is unmounted by
+	# S15h3-data afterwards.
+	;;
+esac
+exit 0
