@@ -14,8 +14,8 @@ H3_LLAMA_CPP_LICENSE = MIT
 H3_LLAMA_CPP_LICENSE_FILES = LICENSE
 H3_LLAMA_CPP_SUPPORTS_IN_SOURCE_BUILD = NO
 
-# Offline device: no TLS/download support, no server. Static libraries so the
-# two tools are self-contained and can also be copied to /data on their own.
+# Offline device: no TLS/download support. Static libraries so the
+# tools are self-contained and can also be copied to /data on their own.
 # CPU features come from the Buildroot toolchain wrapper (see
 # stable-diffusion-cpp.mk), so ggml's native CPU detection is disabled.
 H3_LLAMA_CPP_CONF_OPTS = \
@@ -23,7 +23,7 @@ H3_LLAMA_CPP_CONF_OPTS = \
 	-DLLAMA_BUILD_TOOLS=ON \
 	-DLLAMA_BUILD_TESTS=OFF \
 	-DLLAMA_BUILD_EXAMPLES=OFF \
-	-DLLAMA_BUILD_SERVER=OFF \
+	-DLLAMA_BUILD_SERVER=ON \
 	-DLLAMA_BUILD_APP=OFF \
 	-DLLAMA_OPENSSL=OFF \
 	-DGGML_NATIVE=OFF \
@@ -50,11 +50,12 @@ else
 H3_LLAMA_CPP_CONF_OPTS += -DGGML_VULKAN=OFF
 endif
 
-# Build and install only the two tools H3 Linux uses.
-H3_LLAMA_CPP_MAKE_OPTS = llama-completion llama-bench
+# Build and install only the tools used on the phone. llama-server gives the
+# OpenAI-compatible local API (it listens on 127.0.0.1 unless told otherwise).
+H3_LLAMA_CPP_MAKE_OPTS = llama-completion llama-bench llama-server
 
 define H3_LLAMA_CPP_INSTALL_TARGET_CMDS
-	for t in llama-completion llama-bench; do \
+	for t in llama-completion llama-bench llama-server; do \
 		f="$$(find $(H3_LLAMA_CPP_BUILDDIR) -type f -name $$t -perm -u+x | head -n1)"; \
 		test -n "$$f" || { echo "h3-llama-cpp: $$t was not built" >&2; exit 1; }; \
 		$(INSTALL) -D -m 0755 "$$f" $(TARGET_DIR)/usr/bin/$$t || exit 1; \
