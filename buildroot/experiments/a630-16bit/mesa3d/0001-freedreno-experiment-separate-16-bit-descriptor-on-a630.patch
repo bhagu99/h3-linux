@@ -8,13 +8,16 @@ that on for the a630 gives wrong results for every 32-bit store that goes
 through the descriptor (measured with ggml test-backend-ops; only the
 operation that stores through buffer device addresses passed).
 
-This adds a second mode, storage_16bit_separate, for the a630: the 32-bit
-descriptor stays first and serves every access wider than 16 bits, exactly
-as without 16-bit storage, and a 16-bit descriptor follows it, used only by
-16-bit loads and stores.
-16-bit loads and stores. Those are typed and single-component, encoded like
-the existing 8-bit path: an untyped 16-bit stib on the a630 writes past its
-16-bit slot (values right, the neighbouring element clobbered).
+This adds a second mode, storage_16bit_separate, for the a630:
+
+- The 32-bit descriptor stays first and serves every access wider than
+  16 bits, exactly as without 16-bit storage.
+- A 16-bit descriptor follows it, used only by 16-bit loads and stores.
+- Those are typed and single-component, encoded like the existing 8-bit
+  path: an untyped 16-bit stib on the a630 writes past its 16-bit slot.
+- The descriptor is chosen in ir3_nir_lower_variant(), after
+  nir_lower_mem_access_bit_sizes, which can still split wider accesses
+  into 16-bit ones.
 
 --- a/src/freedreno/common/freedreno_dev_info.h
 +++ b/src/freedreno/common/freedreno_dev_info.h
@@ -136,6 +139,78 @@ the existing 8-bit path: an untyped 16-bit stib on the a630 writes past its
  
     struct ir3_optimize_options optimize_options = {};
     ir3_optimize_loop(compiler, &optimize_options, s);
+@@ -1191,6 +1216,55 @@
+                                      nir_metadata_control_flow, NULL);
+ }
+ 
++/* H3 Linux experiment for a6xx gen1 (storage_16bit_separate): move every
++ * 16-bit SSBO load and store to the next-index descriptor, which turnip sets
++ * up as the R16_UINT view of the same buffer. Runs after the last pass that
++ * can change the bit size of an SSBO access.
++ */
++static bool
++ir3_nir_lower_ssbo_16bit_descriptor_instr(nir_builder *b,
++                                          nir_intrinsic_instr *intrin,
++                                          UNUSED void *data)
++{
++   unsigned buffer_src;
++
++   if (intrin->intrinsic == nir_intrinsic_load_ssbo &&
++       intrin->def.bit_size == 16) {
++      buffer_src = 0;
++   } else if (intrin->intrinsic == nir_intrinsic_store_ssbo &&
++              intrin->src[0].ssa->bit_size == 16) {
++      buffer_src = 1;
++   } else {
++      return false;
++   }
++
++   nir_def *buffer = intrin->src[buffer_src].ssa;
++   if (!nir_def_is_intrinsic(buffer))
++      return false;
++
++   nir_intrinsic_instr *bindless = nir_def_as_intrinsic(buffer);
++   if (bindless->intrinsic != nir_intrinsic_bindless_resource_ir3)
++      return false;
++
++   b->cursor = nir_before_instr(&intrin->instr);
++   nir_def *descriptor_idx = nir_iadd_imm(b, bindless->src[0].ssa, 1);
++   nir_def *new_buffer =
++      nir_bindless_resource_ir3(b, 32, descriptor_idx,
++                                .desc_set = nir_intrinsic_desc_set(bindless),
++                                .access = nir_intrinsic_access(bindless));
++   nir_src_rewrite(&intrin->src[buffer_src], new_buffer);
++
++   return true;
++}
++
++static bool
++ir3_nir_lower_ssbo_16bit_descriptor(nir_shader *shader)
++{
++   return nir_shader_intrinsics_pass(shader,
++                                     ir3_nir_lower_ssbo_16bit_descriptor_instr,
++                                     nir_metadata_control_flow, NULL);
++}
++
+ nir_mem_access_size_align
+ ir3_mem_access_size_align(nir_intrinsic_op intrin, uint8_t bytes,
+                  uint8_t bit_size, uint32_t align,
+@@ -1670,6 +1744,15 @@
+    if (so->compiler->gen >= 6)
+       progress |= OPT(s, nir_lower_ubo_vec4);
+ 
++   if (so->compiler->options.storage_16bit_separate) {
++      /* 16-bit accesses are typed and scalar; some were only created by
++       * nir_lower_mem_access_bit_sizes above.
++       */
++      progress |= OPT(s, nir_lower_io_to_scalar, nir_var_mem_ssbo,
++                      ir3_nir_should_scalarize_mem, so->compiler);
++      progress |= OPT(s, ir3_nir_lower_ssbo_16bit_descriptor);
++   }
++
+    progress |= OPT(s, ir3_nir_lower_io_offsets, so->compiler);
+ 
+    if (!so->binning_pass) {
 --- a/src/freedreno/vulkan/tu_descriptor_set.cc
 +++ b/src/freedreno/vulkan/tu_descriptor_set.cc
 @@ -1177,7 +1177,7 @@
@@ -174,24 +249,20 @@ the existing 8-bit path: an untyped 16-bit stib on the a630 writes past its
           .uche_trap_base = physical_device->uche_trap_base,
 --- a/src/freedreno/vulkan/tu_shader.cc
 +++ b/src/freedreno/vulkan/tu_shader.cc
-@@ -1814,7 +1814,20 @@
+@@ -1814,7 +1814,17 @@
      *  - 8-bit SSBO loads and stores -- next-index descriptor is dedicated to
      *    storage accesses of that size.
      */
--   if ((dev->physical_device->info->props.storage_16bit &&
++   /* Separate mode (H3 Linux experiment for a6xx gen1): the next-index
++    * descriptor is the 16-bit one and serves exactly the 16-bit loads and
++    * stores. That choice is made late, in ir3_nir_lower_variant(), because
++    * nir_lower_mem_access_bit_sizes can still turn wider accesses into
++    * 16-bit ones after this point.
++    */
 +   const bool separate_16bit =
 +      dev->physical_device->info->props.storage_16bit_separate;
 +
-+   /* Separate mode (H3 Linux experiment for a6xx gen1): the next-index
-+    * descriptor is the 16-bit one and serves exactly the 16-bit loads and
-+    * stores; everything else stays on the 32-bit descriptor.
-+    */
-+   if ((separate_16bit &&
-+        ((intrin->intrinsic == nir_intrinsic_load_ssbo &&
-+          intrin->def.bit_size == 16) ||
-+         (intrin->intrinsic == nir_intrinsic_store_ssbo &&
-+          intrin->src[0].ssa->bit_size == 16))) ||
-+       (dev->physical_device->info->props.storage_16bit &&
+    if ((dev->physical_device->info->props.storage_16bit &&
 +        !separate_16bit &&
          !dev->physical_device->info->props.has_isam_v &&
          intrin->intrinsic == nir_intrinsic_load_ssbo &&
