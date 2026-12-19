@@ -12,6 +12,9 @@ This adds a second mode, storage_16bit_separate, for the a630: the 32-bit
 descriptor stays first and serves every access wider than 16 bits, exactly
 as without 16-bit storage, and a 16-bit descriptor follows it, used only by
 16-bit loads and stores.
+16-bit loads and stores. Those are typed and single-component, encoded like
+the existing 8-bit path: an untyped 16-bit stib on the a630 writes past its
+16-bit slot (values right, the neighbouring element clobbered).
 
 --- a/src/freedreno/common/freedreno_dev_info.h
 +++ b/src/freedreno/common/freedreno_dev_info.h
@@ -40,6 +43,38 @@ as without 16-bit storage, and a 16-bit descriptor follows it, used only by
          )],
          num_ccu = 2,
          tile_align_w = 32,
+--- a/src/freedreno/ir3/ir3_a6xx.c
++++ b/src/freedreno/ir3/ir3_a6xx.c
+@@ -62,6 +62,13 @@
+       break;
+    case 16:
+       ldib->cat6.type = TYPE_U16;
++      if (ctx->compiler->options.storage_16bit_separate) {
++         /* Typed access to the dedicated R16_UINT descriptor, like an
++          * imageBuffer load and like the 8-bit case above.
++          */
++         assert(intr->num_components == 1);
++         ldib->cat6.typed = true;
++      }
+       break;
+    default:
+       ldib->cat6.type = TYPE_U32;
+@@ -154,6 +161,15 @@
+       break;
+    case 16:
+       stib->cat6.type = TYPE_U16;
++      if (ctx->compiler->options.storage_16bit_separate) {
++         /* Typed store to the dedicated R16_UINT descriptor, encoded like
++          * the 8-bit case above. An untyped 16-bit stib on a6xx gen1 writes
++          * past the 16-bit slot.
++          */
++         assert(ncomp == 1);
++         stib->cat6.iim_val = 4;
++         stib->cat6.typed = true;
++      }
+       break;
+    default:
+       stib->cat6.type = TYPE_U32;
 --- a/src/freedreno/ir3/ir3_compiler.h
 +++ b/src/freedreno/ir3/ir3_compiler.h
 @@ -44,6 +44,8 @@
@@ -53,7 +88,44 @@ as without 16-bit storage, and a 16-bit descriptor follows it, used only by
  
 --- a/src/freedreno/ir3/ir3_nir.c
 +++ b/src/freedreno/ir3/ir3_nir.c
-@@ -1135,7 +1135,9 @@
+@@ -161,6 +161,15 @@
+       return true;
+    }
+ 
++   /* Separate 16-bit descriptor: 16-bit accesses are typed and scalar. */
++   if (compiler->options.storage_16bit_separate &&
++       ((intrin->intrinsic == nir_intrinsic_load_ssbo &&
++         intrin->def.bit_size == 16) ||
++        (intrin->intrinsic == nir_intrinsic_store_ssbo &&
++         intrin->src[0].ssa->bit_size == 16))) {
++      return true;
++   }
++
+    return false;
+ }
+ 
+@@ -198,6 +207,20 @@
+       return false;
+    }
+ 
++   /* Separate 16-bit descriptor: never merge 16-bit SSBO accesses, neither
++    * into vectors nor into wider accesses, and never build a 16-bit access
++    * out of something else.
++    */
++   if (compiler->options.storage_16bit_separate &&
++       (low->intrinsic == nir_intrinsic_load_ssbo ||
++        low->intrinsic == nir_intrinsic_store_ssbo)) {
++      unsigned low_bits = low->intrinsic == nir_intrinsic_load_ssbo
++                             ? low->def.bit_size
++                             : low->src[0].ssa->bit_size;
++      if (low_bits == 16 || bit_size == 16)
++         return false;
++   }
++
+    if (low->intrinsic != nir_intrinsic_load_ubo) {
+       return bit_size <= 32 && align_mul >= byte_size &&
+          align_offset % byte_size == 0 &&
+@@ -1135,7 +1158,9 @@
      * dwords.
      */
     if (compiler->gen >= 6)
